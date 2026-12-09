@@ -1,0 +1,154 @@
+import { useEffect, useState } from 'react';
+import { Header } from './components/Header';
+import { StatsPage } from './components/StatsPage';
+import { BiblePage } from './components/BiblePage';
+import { useArchiveData } from './hooks/useArchiveData';
+import type { ActivePage, RouteState } from './types';
+
+function parseHash(): RouteState {
+  const raw = window.location.hash.replace(/^#\/?/, '');
+  const parts = raw.split('/').filter(Boolean);
+  const page: ActivePage = parts[0] === 'bible' ? 'bible' : 'stats';
+  const bookId = parts[1] ? Math.max(1, Math.min(66, Number(parts[1]) || 49)) : 49; // Default: 에베소서 (recent series) or 창세기
+  const chapter = parts[2] ? Math.max(1, Number(parts[2]) || 1) : null;
+  const highlightVerse = parts[3] ? Math.max(1, Number(parts[3]) || 1) : null;
+  return { page, bookId, chapter, highlightVerse };
+}
+
+function writeHash(state: RouteState) {
+  let hash = `#/${state.page}/${state.bookId}`;
+  if (state.chapter !== null) {
+    hash += `/${state.chapter}`;
+    if (state.highlightVerse !== null) {
+      hash += `/${state.highlightVerse}`;
+    }
+  }
+  if (window.location.hash !== hash) {
+    window.history.replaceState(null, '', hash);
+  }
+}
+
+export function App() {
+  const { bibleIndex, sermonsData, aggregates, loading, error } = useArchiveData();
+  const [route, setRoute] = useState<RouteState>(() => {
+    if (window.location.hash) return parseHash();
+    return { page: 'stats', bookId: 1, chapter: null, highlightVerse: null };
+  });
+
+  useEffect(() => {
+    function onHashChange() {
+      setRoute(parseHash());
+    }
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  function updateRoute(next: RouteState) {
+    setRoute(next);
+    writeHash(next);
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-stone-50 text-stone-500">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-stone-300 border-t-amber-600" />
+        <p className="text-sm font-medium">명륜교회 말씀 데이터를 불러오는 중...</p>
+      </div>
+    );
+  }
+
+  if (error || !bibleIndex || !sermonsData) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-2 bg-stone-50 px-4 text-center">
+        <p className="text-base font-bold text-stone-800">데이터를 불러오지 못했습니다</p>
+        <p className="text-sm text-stone-500">{error}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-stone-50 text-stone-900">
+      <Header
+        activePage={route.page}
+        onChangePage={page => {
+          updateRoute({
+            page,
+            bookId: route.bookId,
+            chapter: page === 'bible' ? (route.chapter ?? 1) : route.chapter,
+            highlightVerse: null,
+          });
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        totalSermons={sermonsData.parsedCount}
+        updatedAt={sermonsData.updatedAt}
+        channelUrl={sermonsData.channelUrl}
+      />
+
+      <div className="flex-1">
+        {route.page === 'stats' ? (
+          <StatsPage
+            bibleIndex={bibleIndex}
+            byBook={aggregates.byBook}
+            totalSermons={sermonsData.parsedCount}
+            coveredBooks={aggregates.coveredBooks}
+            coveredVerses={aggregates.coveredVerses}
+            preacherCount={aggregates.preacherCount}
+            maxBookSermons={aggregates.maxBookSermons}
+            selectedBookId={route.bookId}
+            selectedChapter={route.chapter}
+            onSelectBook={bookId =>
+              updateRoute({ page: 'stats', bookId, chapter: null, highlightVerse: null })
+            }
+            onSelectChapter={chapter =>
+              updateRoute({ page: 'stats', bookId: route.bookId, chapter, highlightVerse: null })
+            }
+            onOpenInBible={(bookId, chapter, verse) => {
+              updateRoute({
+                page: 'bible',
+                bookId,
+                chapter,
+                highlightVerse: verse ?? null,
+              });
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        ) : (
+          <BiblePage
+            bibleIndex={bibleIndex}
+            byBook={aggregates.byBook}
+            bookId={route.bookId}
+            chapter={route.chapter ?? 1}
+            targetVerse={route.highlightVerse}
+            onChangeLocation={(bookId, chapter) =>
+              updateRoute({ page: 'bible', bookId, chapter, highlightVerse: null })
+            }
+            onOpenStats={(bookId, chapter) => {
+              updateRoute({ page: 'stats', bookId, chapter, highlightVerse: null });
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+      </div>
+
+      <footer className="mt-12 border-t border-stone-200/80 bg-white py-6 text-center text-xs text-stone-500">
+        <p className="font-medium text-stone-700">
+          명륜교회 말씀 아카이브 · 성경 본문: 개역한글판 (1961, 저작권 만료)
+        </p>
+        <p className="mt-1 text-stone-400">
+          유튜브 채널{' '}
+          <a
+            href={sermonsData.channelUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:text-amber-700"
+          >
+            {sermonsData.channelHandle}
+          </a>
+          의 라이브 설교 제목을 기준으로 자동 분류됩니다.
+        </p>
+      </footer>
+    </div>
+  );
+}
+
+export default App;

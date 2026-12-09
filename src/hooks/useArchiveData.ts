@@ -53,6 +53,7 @@ export function useArchiveData(categoryFilter: CategoryFilter) {
     if (!bibleIndex || !sermonsData) {
       return {
         byBook,
+        filteredSermons: [] as Sermon[],
         filteredTotalSermons: 0,
         coveredBooks: 0,
         coveredVerses: 0,
@@ -72,6 +73,7 @@ export function useArchiveData(categoryFilter: CategoryFilter) {
     }
 
     const preachers = new Set<string>();
+    const filteredSermons: Sermon[] = [];
     let filteredTotalSermons = 0;
 
     for (const sermon of sermonsData.sermons) {
@@ -85,13 +87,9 @@ export function useArchiveData(categoryFilter: CategoryFilter) {
       }
 
       filteredTotalSermons++;
+      filteredSermons.push(sermon);
 
-      if (
-        sermon.preacher &&
-        sermon.preacher !== '명륜교회' &&
-        sermon.preacher !== '명륜교회 청년부' &&
-        sermon.preacher !== '명륜교회 중고등부'
-      ) {
+      if (sermon.preacher) {
         preachers.add(sermon.preacher);
       }
 
@@ -148,6 +146,7 @@ export function useArchiveData(categoryFilter: CategoryFilter) {
 
     return {
       byBook,
+      filteredSermons,
       filteredTotalSermons,
       coveredBooks,
       coveredVerses,

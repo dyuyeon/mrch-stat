@@ -369,26 +369,26 @@ export function BiblePage({
             </div>
 
             {/* Chapter Grid */}
-            <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto py-0.5">
+            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-1">
               {Array.from({ length: bookMeta.chapterCount }, (_, i) => i + 1).map(c => {
                 const cnt = bookAgg?.chapterSermons.get(c)?.length ?? 0;
                 const isSelected = c === safeChapter;
+                const heatBg =
+                  cnt >= 4
+                    ? 'bg-amber-300/85 text-amber-950 hover:bg-amber-300'
+                    : cnt >= 2
+                      ? 'bg-amber-200/85 text-amber-950 hover:bg-amber-200'
+                      : cnt === 1
+                        ? 'bg-amber-100 text-amber-900 hover:bg-amber-200/70'
+                        : 'bg-stone-100/80 text-stone-500 hover:bg-stone-200/70';
                 return (
                   <button
                     key={c}
                     type="button"
                     onClick={() => onChangeLocation(bookMeta.id, c)}
                     title={cnt > 0 ? `${bookMeta.name} ${c}${unit} · 설교 ${cnt}편` : `${bookMeta.name} ${c}${unit}`}
-                    className={`h-7 min-w-7 rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-amber-600 font-bold text-white shadow-xs'
-                        : cnt >= 4
-                          ? 'bg-amber-300/80 text-amber-950 hover:bg-amber-300'
-                          : cnt >= 2
-                            ? 'bg-amber-200/80 text-amber-950 hover:bg-amber-200'
-                            : cnt === 1
-                              ? 'bg-amber-100 text-amber-900 hover:bg-amber-200/70'
-                              : 'bg-stone-100/80 text-stone-500 hover:bg-stone-200/70'
+                    className={`h-7 min-w-7 rounded-md px-1.5 text-xs font-medium tabular-nums transition-all cursor-pointer ${heatBg} ${
+                      isSelected ? 'ring-2 ring-amber-600 ring-offset-1 font-bold' : ''
                     }`}
                   >
                     {c}

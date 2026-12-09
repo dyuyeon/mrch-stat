@@ -473,10 +473,23 @@ function extractCleanTitle(rawTitle, preacher, matchedSpans, descTitle) {
 const SPECIAL_RE = /특별|특강|사경회|부흥|수련회|세미나|임직|장립|안수|취임|은퇴|창립|헌신예배|연합예배|구역장|구역예배/;
 const SEASONAL_RE = /성탄|크리스마스|부활절|부활주일|추수감사|맥추감사|송구영신|신년|고난\s*주간|종려주일|성금요|성령강림|종교개혁/;
 
+function normalizePreacher(preacher, dept) {
+  const p = (preacher || '').trim();
+  if (!p || p === '명륜교회') {
+    if (dept === 'youth') return '김광원 목사';
+    if (dept === 'teen') return '김현우 목사';
+    return '박세덕 목사';
+  }
+  if (p === '명륜교회 청년부') return '김광원 목사';
+  if (p === '명륜교회 중고등부' || p === '김현우 강도사') return '김현우 목사';
+  return p;
+}
+
 function classifyCategories(sermons) {
   // Group main-dept sermons by date while preserving relative order (newest first)
   const mainByDate = new Map();
   for (const s of sermons) {
+    s.preacher = normalizePreacher(s.preacher, s.dept);
     if (s.dept === 'youth') {
       s.category = 'youth';
     } else if (s.dept === 'teen') {
@@ -534,13 +547,18 @@ async function main() {
   if (process.argv.includes('--reclassify-existing') && fs.existsSync(outPath)) {
     const data = JSON.parse(fs.readFileSync(outPath, 'utf8'));
     classifyCategories(data.sermons);
+    if (Array.isArray(data.unmappedYouth)) {
+      for (const v of data.unmappedYouth) {
+        v.preacher = normalizePreacher(v.preacher, 'youth');
+      }
+    }
     const categoryCounts = {};
     for (const s of data.sermons) {
       categoryCounts[s.category] = (categoryCounts[s.category] || 0) + 1;
     }
     data.categoryCounts = categoryCounts;
     fs.writeFileSync(outPath, JSON.stringify(data));
-    console.log('Reclassified existing sermons:', categoryCounts);
+    console.log('Reclassified existing sermons & normalized preachers:', categoryCounts);
     return;
   }
 
@@ -662,7 +680,7 @@ async function main() {
           date: fallbackDate,
           title: descTitleLine || rawTitle,
           rawTitle,
-          preacher: parsePreacher(rawTitle) || parsePreacher(desc) || '명륜교회 청년부',
+          preacher: normalizePreacher(parsePreacher(rawTitle) || parsePreacher(desc), 'youth'),
           duration: v.duration || '',
           dept: 'youth',
           category: 'youth',
@@ -673,10 +691,7 @@ async function main() {
     }
 
     const date = parseDate(rawTitle) || parseDate(desc) || detail?.publishDate || '';
-    const preacher =
-      parsePreacher(rawTitle) ||
-      parsePreacher(desc) ||
-      (v.dept === 'youth' ? '명륜교회 청년부' : v.dept === 'teen' ? '명륜교회 중고등부' : '명륜교회');
+    const preacher = normalizePreacher(parsePreacher(rawTitle) || parsePreacher(desc), v.dept);
     const title = extractCleanTitle(rawTitle, preacher, matchedSpans, descTitleLine);
     const passage = formatPassageText(refs);
 

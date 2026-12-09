@@ -96,7 +96,7 @@ export type ActivePage = 'stats' | 'bible';
 
 export interface RouteState {
   page: ActivePage;
-  bookId: number;
+  bookId: number | null;
   chapter: number | null;
   highlightVerse: number | null;
 }

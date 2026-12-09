@@ -15,18 +15,25 @@ function parseHash(): RouteState {
   const raw = window.location.hash.replace(/^#\/?/, '');
   const parts = raw.split('/').filter(Boolean);
   const page: ActivePage = parts[0] === 'bible' ? 'bible' : 'stats';
-  const bookId = parts[1] ? Math.max(1, Math.min(66, Number(parts[1]) || 49)) : 49; // Default: 에베소서 (recent series) or 창세기
+  const bookId = parts[1]
+    ? Math.max(1, Math.min(66, Number(parts[1]) || 1))
+    : page === 'bible'
+      ? 1
+      : null;
   const chapter = parts[2] ? Math.max(1, Number(parts[2]) || 1) : null;
   const highlightVerse = parts[3] ? Math.max(1, Number(parts[3]) || 1) : null;
   return { page, bookId, chapter, highlightVerse };
 }
 
 function writeHash(state: RouteState) {
-  let hash = `#/${state.page}/${state.bookId}`;
-  if (state.chapter !== null) {
-    hash += `/${state.chapter}`;
-    if (state.highlightVerse !== null) {
-      hash += `/${state.highlightVerse}`;
+  let hash = `#/${state.page}`;
+  if (state.bookId !== null) {
+    hash += `/${state.bookId}`;
+    if (state.chapter !== null) {
+      hash += `/${state.chapter}`;
+      if (state.highlightVerse !== null) {
+        hash += `/${state.highlightVerse}`;
+      }
     }
   }
   if (window.location.hash !== hash) {
@@ -81,7 +88,7 @@ export function App() {
         onChangePage={page => {
           updateRoute({
             page,
-            bookId: route.bookId,
+            bookId: page === 'bible' ? (route.bookId ?? 1) : route.bookId,
             chapter: page === 'bible' ? (route.chapter ?? 1) : route.chapter,
             highlightVerse: null,
           });
@@ -113,6 +120,7 @@ export function App() {
           <StatsPage
             bibleIndex={bibleIndex}
             byBook={aggregates.byBook}
+            allFilteredSermons={aggregates.filteredSermons}
             totalSermons={aggregates.filteredTotalSermons}
             coveredBooks={aggregates.coveredBooks}
             coveredVerses={aggregates.coveredVerses}
@@ -142,7 +150,7 @@ export function App() {
           <BiblePage
             bibleIndex={bibleIndex}
             byBook={aggregates.byBook}
-            bookId={route.bookId}
+            bookId={route.bookId ?? 1}
             chapter={route.chapter ?? 1}
             targetVerse={route.highlightVerse}
             onChangeLocation={(bookId, chapter) =>

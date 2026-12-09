@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpDown,
+  BarChart3,
   BookOpen,
   Calendar,
   ExternalLink,
@@ -12,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   CATEGORY_META,
+  type BibleBookMeta,
   type BibleIndex,
   type CategoryFilter,
   type Sermon,
@@ -22,28 +25,40 @@ import type { BookAggregate } from '../hooks/useArchiveData';
 import { ChapterChart } from './ChapterChart';
 import { CategoryIconBox, CategoryPill } from './CategoryBadge';
 
+type SortOrder = 'date_desc' | 'date_asc' | 'scripture';
+
 interface StatsPageProps {
   bibleIndex: BibleIndex;
   byBook: Map<number, BookAggregate>;
+  allFilteredSermons: Sermon[];
   totalSermons: number;
   coveredBooks: number;
   coveredVerses: number;
   preacherCount: number;
   maxBookSermons: number;
-  selectedBookId: number;
+  selectedBookId: number | null;
   selectedChapter: number | null;
   categoryFilter: CategoryFilter;
   unmappedYouth: UnmappedVideo[];
-  onSelectBook: (bookId: number) => void;
+  onSelectBook: (bookId: number | null) => void;
   onSelectChapter: (chapter: number | null) => void;
   onOpenInBible: (bookId: number, chapter: number, verse?: number) => void;
 }
 
 const PAGE_SIZE = 24;
 
+function getSortRef(sermon: Sermon, selectedBookId: number | null) {
+  if (selectedBookId !== null) {
+    const match = sermon.refs.find(r => r.bookId === selectedBookId);
+    if (match) return match;
+  }
+  return sermon.refs[0] ?? { bookId: 999, chapter: 999, startVerse: 999, endVerse: 999 };
+}
+
 export function StatsPage({
   bibleIndex,
   byBook,
+  allFilteredSermons,
   totalSermons,
   coveredBooks,
   coveredVerses,
@@ -57,8 +72,11 @@ export function StatsPage({
   onSelectChapter,
   onOpenInBible,
 }: StatsPageProps) {
+  const [booksDisplayMode, setBooksDisplayMode] = useState<'buttons' | 'chart'>('buttons');
+  const [hoveredBookId, setHoveredBookId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [preacherFilter, setPreacherFilter] = useState('ALL');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('date_desc');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [unmappedVisibleCount, setUnmappedVisibleCount] = useState(20);
   const [viewMode, setViewMode] = useState<'compact' | 'card'>(() =>
@@ -86,29 +104,36 @@ export function StatsPage({
     [bibleIndex.books]
   );
 
-  const selectedBook = useMemo(
-    () => bibleIndex.books.find(b => b.id === selectedBookId) ?? bibleIndex.books[0],
+  const selectedBook: BibleBookMeta | null = useMemo(
+    () =>
+      selectedBookId !== null
+        ? (bibleIndex.books.find(b => b.id === selectedBookId) ?? null)
+        : null,
     [bibleIndex.books, selectedBookId]
   );
 
-  const bookAgg = byBook.get(selectedBook.id);
+  const bookAgg = selectedBook ? byBook.get(selectedBook.id) : undefined;
 
-  const preachersInBook = useMemo(() => {
+  const baseSermonsForScope = useMemo(() => {
+    if (!selectedBook) return allFilteredSermons;
+    if (selectedChapter !== null) {
+      return bookAgg?.chapterSermons.get(selectedChapter) ?? [];
+    }
+    return bookAgg?.sermons ?? [];
+  }, [selectedBook, selectedChapter, bookAgg, allFilteredSermons]);
+
+  const preachersInScope = useMemo(() => {
+    const scope = selectedBook ? (bookAgg?.sermons ?? []) : allFilteredSermons;
     const counts = new Map<string, number>();
-    for (const s of bookAgg?.sermons ?? []) {
+    for (const s of scope) {
       counts.set(s.preacher, (counts.get(s.preacher) ?? 0) + 1);
     }
     return [...counts.entries()].sort((a, b) => b[1] - a[1]);
-  }, [bookAgg]);
+  }, [selectedBook, bookAgg, allFilteredSermons]);
 
   const filteredSermons = useMemo(() => {
-    const base: Sermon[] =
-      selectedChapter !== null
-        ? (bookAgg?.chapterSermons.get(selectedChapter) ?? [])
-        : (bookAgg?.sermons ?? []);
-
     const q = searchQuery.trim().toLowerCase();
-    return base.filter(s => {
+    const list = baseSermonsForScope.filter(s => {
       if (preacherFilter !== 'ALL' && s.preacher !== preacherFilter) return false;
       if (!q) return true;
       return (
@@ -118,28 +143,46 @@ export function StatsPage({
         s.date.includes(q)
       );
     });
-  }, [bookAgg, selectedChapter, searchQuery, preacherFilter]);
+
+    const sorted = [...list];
+    if (sortOrder === 'date_desc') {
+      sorted.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    } else if (sortOrder === 'date_asc') {
+      sorted.sort((a, b) => (a.date || '9999-99-99').localeCompare(b.date || '9999-99-99'));
+    } else if (sortOrder === 'scripture') {
+      sorted.sort((a, b) => {
+        const ra = getSortRef(a, selectedBookId);
+        const rb = getSortRef(b, selectedBookId);
+        if (ra.bookId !== rb.bookId) return ra.bookId - rb.bookId;
+        if (ra.chapter !== rb.chapter) return ra.chapter - rb.chapter;
+        if (ra.startVerse !== rb.startVerse) return ra.startVerse - rb.startVerse;
+        if (ra.endVerse !== rb.endVerse) return ra.endVerse - rb.endVerse;
+        return (b.date || '').localeCompare(a.date || '');
+      });
+    }
+    return sorted;
+  }, [baseSermonsForScope, searchQuery, preacherFilter, sortOrder, selectedBookId]);
 
   function handleBookClick(bookId: number) {
-    onSelectBook(bookId);
+    const nextBookId = selectedBookId === bookId ? null : bookId;
+    onSelectBook(nextBookId);
     setSearchQuery('');
     setPreacherFilter('ALL');
     setVisibleCount(PAGE_SIZE);
-    setTimeout(() => {
-      detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 50);
+    if (nextBookId !== null) {
+      setTimeout(() => {
+        detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 50);
+    }
   }
 
-  function getBookTileStyle(count: number, isSelected: boolean) {
-    if (isSelected) {
-      return 'border-amber-600 bg-amber-600 text-white shadow-sm ring-2 ring-amber-300';
-    }
+  function getBookTileHeatClass(count: number) {
     if (count === 0) {
       return 'border-stone-200/80 bg-stone-50/70 text-stone-400 hover:border-stone-300 hover:bg-stone-100';
     }
     const ratio = count / maxBookSermons;
     if (ratio >= 0.55) {
-      return 'border-amber-400 bg-amber-200/80 text-amber-950 hover:bg-amber-200';
+      return 'border-amber-400 bg-amber-200/85 text-amber-950 hover:bg-amber-200';
     }
     if (ratio >= 0.25) {
       return 'border-amber-300 bg-amber-100/90 text-amber-950 hover:bg-amber-200/70';
@@ -150,8 +193,24 @@ export function StatsPage({
     return 'border-stone-200 bg-white text-stone-700 hover:border-amber-300 hover:bg-amber-50/50';
   }
 
+  function getBookBarColor(count: number) {
+    if (count === 0) return 'bg-stone-200/80';
+    const ratio = count / maxBookSermons;
+    if (ratio >= 0.55) return 'bg-amber-500/90';
+    if (ratio >= 0.25) return 'bg-amber-400/90';
+    if (ratio >= 0.08) return 'bg-amber-300/90';
+    return 'bg-amber-200/90';
+  }
+
   const verseCoveragePct = ((coveredVerses / bibleIndex.totalVerses) * 100).toFixed(1);
-  const unit = selectedBook.id === 19 ? '편' : '장';
+  const unit = selectedBook?.id === 19 ? '편' : '장';
+  const activeBookInfo =
+    hoveredBookId !== null
+      ? bibleIndex.books.find(b => b.id === hoveredBookId)
+      : selectedBook;
+  const activeBookCount = activeBookInfo
+    ? (byBook.get(activeBookInfo.id)?.sermons.length ?? 0)
+    : null;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
@@ -187,7 +246,7 @@ export function StatsPage({
         </div>
       </section>
 
-      {/* 66 Books Selector Grid */}
+      {/* 66 Books Selector: Buttons View or Chart View */}
       <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-xs space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -195,149 +254,280 @@ export function StatsPage({
               성경 66권 (창세기 ~ 요한계시록)
             </h2>
             <p className="text-xs text-stone-500">
-              성경을 선택하면 장별 설교 빈도 그래프와 유튜브 설교 목록을 확인할 수 있습니다. 색이 진할수록 설교가 많은 성경입니다.
+              성경을 누르면 장별 빈도와 설교 목록이 표시되며, 다시 누르면 선택이 해제되어 전체 설교 목록을 볼 수 있습니다.
             </p>
           </div>
-          <div className="flex items-center gap-1.5 text-[11px] text-stone-500">
-            <span>적음</span>
-            <span className="h-3 w-3 rounded-xs border border-stone-200 bg-stone-50" />
-            <span className="h-3 w-3 rounded-xs border border-amber-200 bg-amber-50" />
-            <span className="h-3 w-3 rounded-xs border border-amber-300 bg-amber-100" />
-            <span className="h-3 w-3 rounded-xs border border-amber-400 bg-amber-200" />
-            <span>많음</span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {activeBookInfo && (
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                {activeBookInfo.name}: {activeBookCount}편
+              </span>
+            )}
+            {selectedBook && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectBook(null);
+                  setVisibleCount(PAGE_SIZE);
+                }}
+                className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-200 cursor-pointer"
+              >
+                전체 성경 보기
+              </button>
+            )}
+            <div className="inline-flex items-center rounded-lg border border-stone-200 bg-stone-100 p-0.5">
+              <button
+                type="button"
+                onClick={() => setBooksDisplayMode('buttons')}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  booksDisplayMode === 'buttons'
+                    ? 'bg-white text-amber-800 shadow-xs'
+                    : 'text-stone-500 hover:text-stone-800'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span>버튼</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBooksDisplayMode('chart')}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  booksDisplayMode === 'chart'
+                    ? 'bg-white text-amber-800 shadow-xs'
+                    : 'text-stone-500 hover:text-stone-800'
+                }`}
+              >
+                <BarChart3 className="h-3.5 w-3.5" />
+                <span>그래프</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Old Testament */}
-        <div>
-          <div className="mb-2 flex items-center gap-2">
-            <span className="rounded-md bg-stone-100 px-2 py-0.5 text-xs font-bold text-stone-700">
-              구약 성경 · 39권
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-13">
-            {otBooks.map(book => {
-              const count = byBook.get(book.id)?.sermons.length ?? 0;
-              const isSelected = book.id === selectedBook.id;
-              return (
-                <button
-                  key={book.id}
-                  type="button"
-                  onClick={() => handleBookClick(book.id)}
-                  className={`flex flex-col items-center justify-center rounded-xl border px-1.5 py-2 text-center transition-all cursor-pointer ${getBookTileStyle(
-                    count,
-                    isSelected
-                  )}`}
-                >
-                  <span className="text-xs font-semibold leading-tight truncate max-w-full">
-                    {book.name}
-                  </span>
-                  <span
-                    className={`mt-0.5 text-[10px] tabular-nums ${
-                      isSelected
-                        ? 'text-amber-100'
-                        : count > 0
-                          ? 'text-amber-800/80 font-medium'
-                          : 'text-stone-400'
-                    }`}
-                  >
-                    {count}편
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        {booksDisplayMode === 'buttons' ? (
+          <>
+            {/* Old Testament */}
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="rounded-md bg-stone-100 px-2 py-0.5 text-xs font-bold text-stone-700">
+                  구약 성경 · 39권
+                </span>
+                <div className="flex items-center gap-1.5 text-[11px] text-stone-500">
+                  <span>적음</span>
+                  <span className="h-3 w-3 rounded-xs border border-stone-200 bg-stone-50" />
+                  <span className="h-3 w-3 rounded-xs border border-amber-200 bg-amber-50" />
+                  <span className="h-3 w-3 rounded-xs border border-amber-300 bg-amber-100" />
+                  <span className="h-3 w-3 rounded-xs border border-amber-400 bg-amber-200" />
+                  <span>많음</span>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-13">
+                {otBooks.map(book => {
+                  const count = byBook.get(book.id)?.sermons.length ?? 0;
+                  const isSelected = book.id === selectedBookId;
+                  return (
+                    <button
+                      key={book.id}
+                      type="button"
+                      onClick={() => handleBookClick(book.id)}
+                      onMouseEnter={() => setHoveredBookId(book.id)}
+                      onMouseLeave={() => setHoveredBookId(null)}
+                      className={`flex flex-col items-center justify-center rounded-xl border px-1.5 py-2 text-center transition-all cursor-pointer ${getBookTileHeatClass(
+                        count
+                      )} ${
+                        isSelected
+                          ? 'border-amber-600 ring-2 ring-amber-600 ring-offset-1 font-bold'
+                          : ''
+                      }`}
+                    >
+                      <span className="text-xs font-semibold leading-tight truncate max-w-full">
+                        {book.name}
+                      </span>
+                      <span
+                        className={`mt-0.5 text-[10px] tabular-nums ${
+                          count > 0 ? 'text-amber-800/80 font-medium' : 'text-stone-400'
+                        }`}
+                      >
+                        {count}편
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-        {/* New Testament */}
-        <div>
-          <div className="mb-2 flex items-center gap-2">
-            <span className="rounded-md bg-amber-100/80 px-2 py-0.5 text-xs font-bold text-amber-900">
-              신약 성경 · 27권
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 md:grid-cols-9">
-            {ntBooks.map(book => {
-              const count = byBook.get(book.id)?.sermons.length ?? 0;
-              const isSelected = book.id === selectedBook.id;
-              return (
-                <button
-                  key={book.id}
-                  type="button"
-                  onClick={() => handleBookClick(book.id)}
-                  className={`flex flex-col items-center justify-center rounded-xl border px-1.5 py-2 text-center transition-all cursor-pointer ${getBookTileStyle(
-                    count,
-                    isSelected
-                  )}`}
-                >
-                  <span className="text-xs font-semibold leading-tight truncate max-w-full">
-                    {book.name}
-                  </span>
-                  <span
-                    className={`mt-0.5 text-[10px] tabular-nums ${
-                      isSelected
-                        ? 'text-amber-100'
-                        : count > 0
-                          ? 'text-amber-800/80 font-medium'
-                          : 'text-stone-400'
+            {/* New Testament */}
+            <div>
+              <div className="mb-2 flex items-center gap-2">
+                <span className="rounded-md bg-amber-100/80 px-2 py-0.5 text-xs font-bold text-amber-900">
+                  신약 성경 · 27권
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 md:grid-cols-9">
+                {ntBooks.map(book => {
+                  const count = byBook.get(book.id)?.sermons.length ?? 0;
+                  const isSelected = book.id === selectedBookId;
+                  return (
+                    <button
+                      key={book.id}
+                      type="button"
+                      onClick={() => handleBookClick(book.id)}
+                      onMouseEnter={() => setHoveredBookId(book.id)}
+                      onMouseLeave={() => setHoveredBookId(null)}
+                      className={`flex flex-col items-center justify-center rounded-xl border px-1.5 py-2 text-center transition-all cursor-pointer ${getBookTileHeatClass(
+                        count
+                      )} ${
+                        isSelected
+                          ? 'border-amber-600 ring-2 ring-amber-600 ring-offset-1 font-bold'
+                          : ''
+                      }`}
+                    >
+                      <span className="text-xs font-semibold leading-tight truncate max-w-full">
+                        {book.name}
+                      </span>
+                      <span
+                        className={`mt-0.5 text-[10px] tabular-nums ${
+                          count > 0 ? 'text-amber-800/80 font-medium' : 'text-stone-400'
+                        }`}
+                      >
+                        {count}편
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        ) : (
+          /* 66 Books Frequency Bar Chart */
+          <div className="overflow-x-auto pb-2">
+            <div
+              className="flex items-end gap-[3px] pt-6 pb-1 px-0.5"
+              style={{ height: '230px', minWidth: '860px' }}
+            >
+              {bibleIndex.books.map(book => {
+                const count = byBook.get(book.id)?.sermons.length ?? 0;
+                const pct =
+                  count === 0 ? 0 : Math.max(8, Math.round((count / maxBookSermons) * 100));
+                const isSelected = book.id === selectedBookId;
+                const isHovered = book.id === hoveredBookId;
+
+                return (
+                  <button
+                    key={book.id}
+                    type="button"
+                    onClick={() => handleBookClick(book.id)}
+                    onMouseEnter={() => setHoveredBookId(book.id)}
+                    onMouseLeave={() => setHoveredBookId(null)}
+                    className={`group relative flex h-full flex-1 flex-col items-center justify-end focus:outline-none cursor-pointer ${
+                      book.id === 40 ? 'ml-2' : ''
                     }`}
+                    title={`${book.name}: ${count}편`}
                   >
-                    {count}편
-                  </span>
-                </button>
-              );
-            })}
+                    {count > 0 && (isHovered || isSelected) && (
+                      <span className="mb-1 text-[10px] font-bold tabular-nums leading-none text-amber-800">
+                        {count}
+                      </span>
+                    )}
+                    <div className="flex w-full flex-1 items-end">
+                      <div
+                        className={`w-full rounded-t-sm transition-all duration-150 ${getBookBarColor(
+                          count
+                        )} ${isHovered && !isSelected ? 'brightness-95' : ''} ${
+                          isSelected ? 'ring-2 ring-amber-600 ring-offset-1' : ''
+                        }`}
+                        style={{ height: count === 0 ? '4px' : `${pct}%` }}
+                      />
+                    </div>
+                    <span
+                      className={`mt-1.5 text-[9px] leading-none ${
+                        isSelected
+                          ? 'font-bold text-amber-800'
+                          : book.testament === 'NT'
+                            ? 'text-amber-900/70'
+                            : 'text-stone-500'
+                      }`}
+                    >
+                      {book.short}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-1 flex items-center justify-between text-[10px] text-stone-400 px-1">
+              <span>← 구약 39권 (창~말)</span>
+              <span>신약 27권 (마~계) →</span>
+            </div>
           </div>
-        </div>
+        )}
       </section>
 
-      {/* Selected Book Detail Section */}
-      <div ref={detailRef} className="scroll-mt-20 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-baseline gap-2.5">
-            <h2 className="text-2xl font-bold tracking-tight text-stone-900">
-              {selectedBook.name}
-            </h2>
-            <span className="text-sm font-medium text-amber-700">
-              총 {(bookAgg?.sermons.length ?? 0).toLocaleString()}편의 설교
-            </span>
-          </div>
+      {/* Selected Book Detail OR All Books Section */}
+      <div ref={detailRef} className="scroll-mt-24 space-y-5">
+        {selectedBook ? (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-baseline gap-2.5">
+                <h2 className="text-2xl font-bold tracking-tight text-stone-900">
+                  {selectedBook.name}
+                </h2>
+                <span className="text-sm font-medium text-amber-700">
+                  총 {(bookAgg?.sermons.length ?? 0).toLocaleString()}편의 설교
+                </span>
+              </div>
 
-          <button
-            type="button"
-            onClick={() => onOpenInBible(selectedBook.id, selectedChapter ?? 1)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-amber-700 cursor-pointer"
-          >
-            <BookOpen className="h-4 w-4" />
-            <span>
-              {selectedBook.name} {selectedChapter ? `${selectedChapter}${unit}` : '1' + unit} 성경 하이라이트 보기
-            </span>
-          </button>
-        </div>
+              <button
+                type="button"
+                onClick={() => onOpenInBible(selectedBook.id, selectedChapter ?? 1)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-amber-700 cursor-pointer"
+              >
+                <BookOpen className="h-4 w-4" />
+                <span>
+                  {selectedBook.name} {selectedChapter ? `${selectedChapter}${unit}` : '1' + unit} 성경 하이라이트 보기
+                </span>
+              </button>
+            </div>
 
-        {/* Chapter Frequency Bar Chart */}
-        <ChapterChart
-          book={selectedBook}
-          chapterSermons={bookAgg?.chapterSermons ?? new Map()}
-          selectedChapter={selectedChapter}
-          onSelectChapter={ch => {
-            onSelectChapter(ch);
-            setVisibleCount(PAGE_SIZE);
-          }}
-        />
+            {/* Chapter Frequency Bar Chart / Buttons */}
+            <ChapterChart
+              book={selectedBook}
+              chapterSermons={bookAgg?.chapterSermons ?? new Map()}
+              selectedChapter={selectedChapter}
+              onSelectChapter={ch => {
+                onSelectChapter(ch);
+                setVisibleCount(PAGE_SIZE);
+              }}
+            />
+          </>
+        ) : null}
 
         {/* Sermon List Panel */}
         <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-xs">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-bold text-stone-900">
-                {selectedBook.name}{' '}
-                {selectedChapter !== null ? `${selectedChapter}${unit}` : '전체'} 설교 목록
+                {selectedBook
+                  ? `${selectedBook.name} ${selectedChapter !== null ? `${selectedChapter}${unit}` : '전체'} 설교 목록`
+                  : '전체 성경 설교 목록'}
               </h3>
               <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-600 tabular-nums">
-                {filteredSermons.length}편
+                {filteredSermons.length.toLocaleString()}편
               </span>
-              {selectedChapter !== null && (
+              {selectedBook && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectBook(null);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700 hover:bg-stone-200 cursor-pointer"
+                >
+                  {selectedBook.name} 해제
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {selectedChapter !== null && selectedBook && (
                 <button
                   type="button"
                   onClick={() => onSelectChapter(null)}
@@ -360,11 +550,11 @@ export function StatsPage({
                     setVisibleCount(PAGE_SIZE);
                   }}
                   placeholder="제목·본문·설교자 검색"
-                  className="w-48 rounded-lg border border-stone-200 bg-stone-50 py-1.5 pl-8 pr-3 text-xs text-stone-800 placeholder:text-stone-400 focus:border-amber-500 focus:bg-white focus:outline-none sm:w-56"
+                  className="w-44 rounded-lg border border-stone-200 bg-stone-50 py-1.5 pl-8 pr-3 text-xs text-stone-800 placeholder:text-stone-400 focus:border-amber-500 focus:bg-white focus:outline-none sm:w-52"
                 />
               </div>
 
-              {preachersInBook.length > 1 && (
+              {preachersInScope.length > 1 && (
                 <select
                   value={preacherFilter}
                   onChange={e => {
@@ -374,13 +564,31 @@ export function StatsPage({
                   className="rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs text-stone-700 focus:border-amber-500 focus:bg-white focus:outline-none"
                 >
                   <option value="ALL">전체 설교자</option>
-                  {preachersInBook.map(([p, cnt]) => (
+                  {preachersInScope.map(([p, cnt]) => (
                     <option key={p} value={p}>
                       {p} ({cnt})
                     </option>
                   ))}
                 </select>
               )}
+
+              {/* Sort Order Selector */}
+              <div className="relative inline-flex items-center">
+                <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3 w-3 text-stone-400" />
+                <select
+                  value={sortOrder}
+                  onChange={e => {
+                    setSortOrder(e.target.value as SortOrder);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  aria-label="정렬 기준"
+                  className="rounded-lg border border-stone-200 bg-stone-50 py-1.5 pl-7 pr-2.5 text-xs font-medium text-stone-700 focus:border-amber-500 focus:bg-white focus:outline-none"
+                >
+                  <option value="date_desc">최신순</option>
+                  <option value="date_asc">오래된순</option>
+                  <option value="scripture">성경본문순</option>
+                </select>
+              </div>
 
               {/* View Mode Toggle: Compact (Mobile-friendly) vs Card */}
               <div className="inline-flex items-center rounded-lg border border-stone-200 bg-stone-100 p-0.5">
@@ -425,7 +633,7 @@ export function StatsPage({
               <p className="text-sm font-medium text-stone-500">
                 해당 조건의 설교 영상이 아직 없습니다.
               </p>
-              {selectedChapter !== null && (
+              {selectedChapter !== null && selectedBook && (
                 <button
                   type="button"
                   onClick={() => onSelectChapter(null)}
@@ -439,8 +647,7 @@ export function StatsPage({
             <>
               <div className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200/80 bg-white">
                 {filteredSermons.slice(0, visibleCount).map(sermon => {
-                  const firstRef =
-                    sermon.refs.find(r => r.bookId === selectedBook.id) ?? sermon.refs[0];
+                  const firstRef = getSortRef(sermon, selectedBookId);
                   const cat: SermonCategory =
                     sermon.category ??
                     (sermon.dept === 'youth'
@@ -519,7 +726,7 @@ export function StatsPage({
                     onClick={() => setVisibleCount(c => c + PAGE_SIZE)}
                     className="rounded-xl border border-stone-300 bg-white px-5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
                   >
-                    더 보기 ({Math.min(visibleCount, filteredSermons.length)} / {filteredSermons.length}편)
+                    더 보기 ({Math.min(visibleCount, filteredSermons.length).toLocaleString()} / {filteredSermons.length.toLocaleString()}편)
                   </button>
                 </div>
               )}
@@ -528,8 +735,7 @@ export function StatsPage({
             <>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
                 {filteredSermons.slice(0, visibleCount).map(sermon => {
-                  const firstRef =
-                    sermon.refs.find(r => r.bookId === selectedBook.id) ?? sermon.refs[0];
+                  const firstRef = getSortRef(sermon, selectedBookId);
                   const cat: SermonCategory =
                     sermon.category ??
                     (sermon.dept === 'youth'
@@ -633,7 +839,7 @@ export function StatsPage({
                     onClick={() => setVisibleCount(c => c + PAGE_SIZE)}
                     className="rounded-xl border border-stone-300 bg-white px-5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
                   >
-                    더 보기 ({Math.min(visibleCount, filteredSermons.length)} / {filteredSermons.length}편)
+                    더 보기 ({Math.min(visibleCount, filteredSermons.length).toLocaleString()} / {filteredSermons.length.toLocaleString()}편)
                   </button>
                 </div>
               )}

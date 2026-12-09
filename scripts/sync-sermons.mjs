@@ -535,6 +535,21 @@ function applyYouthOverrides(sermons, unmappedYouth, bookStatsMap) {
   const overrides = loadYouthOverrides();
   if (overrides.size === 0) return { sermons, unmappedYouth };
 
+  // Also update already-present sermons if their CSV override was edited
+  let updated = 0;
+  for (const s of sermons) {
+    const ov = overrides.get(s.id);
+    if (!ov) continue;
+    const { refs } = parseScriptureRefs(ov.passage, bookStatsMap);
+    if (refs.length === 0) continue;
+    s.refs = refs;
+    s.passage = formatPassageText(refs);
+    if (ov.title) s.title = ov.title;
+    if (ov.preacher) s.preacher = normalizePreacher(ov.preacher, 'youth');
+    if (ov.date) s.date = ov.date;
+    updated++;
+  }
+
   const existingIds = new Set(sermons.map(s => s.id));
   const remainingUnmapped = [];
   let promoted = 0;

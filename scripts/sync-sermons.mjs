@@ -470,7 +470,80 @@ function extractCleanTitle(rawTitle, preacher, matchedSpans, descTitle) {
   return t || rawTitle;
 }
 
+const SPECIAL_RE = /특별|특강|사경회|부흥|수련회|세미나|임직|장립|안수|취임|은퇴|창립|헌신예배|연합예배|구역장|구역예배/;
+const SEASONAL_RE = /성탄|크리스마스|부활절|부활주일|추수감사|맥추감사|송구영신|신년|고난\s*주간|종려주일|성금요|성령강림|종교개혁/;
+
+function classifyCategories(sermons) {
+  // Group main-dept sermons by date while preserving relative order (newest first)
+  const mainByDate = new Map();
+  for (const s of sermons) {
+    if (s.dept === 'youth') {
+      s.category = 'youth';
+    } else if (s.dept === 'teen') {
+      s.category = 'teen';
+    } else {
+      const key = s.date || 'unknown';
+      if (!mainByDate.has(key)) mainByDate.set(key, []);
+      mainByDate.get(key).push(s);
+    }
+  }
+
+  for (const [date, list] of mainByDate.entries()) {
+    const dow = date !== 'unknown' ? new Date(date + 'T12:00:00+09:00').getDay() : -1;
+    const mmdd = date.slice(5);
+    const remaining = [];
+
+    for (const s of list) {
+      const t = s.rawTitle || s.title || '';
+      if (SPECIAL_RE.test(t)) s.category = 'special';
+      else if (SEASONAL_RE.test(t) || mmdd === '12-25' || mmdd === '01-01') s.category = 'seasonal';
+      else if (/수요/.test(t)) s.category = 'wednesday';
+      else if (/새벽/.test(t)) s.category = 'dawn';
+      else if (/오후|공과/.test(t)) s.category = 'sunday_pm';
+      else if (/오전/.test(t)) s.category = 'sunday_am';
+      else remaining.push(s);
+    }
+
+    for (let i = 0; i < remaining.length; i++) {
+      const s = remaining[i];
+      const t = s.rawTitle || s.title || '';
+      if (dow === 0) {
+        if (remaining.length >= 3) {
+          if (i === 0) s.category = 'sunday_pm';
+          else if (i === remaining.length - 1) s.category = 'dawn';
+          else s.category = 'sunday_am';
+        } else if (remaining.length === 2) {
+          s.category = i === 0 ? 'sunday_pm' : 'sunday_am';
+        } else {
+          s.category = 'sunday_am';
+        }
+      } else if (dow === 3) {
+        if (remaining.length >= 2) {
+          s.category = i === 0 ? 'wednesday' : 'dawn';
+        } else {
+          s.category = /강해/.test(t) ? 'dawn' : 'wednesday';
+        }
+      } else {
+        s.category = 'dawn';
+      }
+    }
+  }
+}
+
 async function main() {
+  if (process.argv.includes('--reclassify-existing') && fs.existsSync(outPath)) {
+    const data = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+    classifyCategories(data.sermons);
+    const categoryCounts = {};
+    for (const s of data.sermons) {
+      categoryCounts[s.category] = (categoryCounts[s.category] || 0) + 1;
+    }
+    data.categoryCounts = categoryCounts;
+    fs.writeFileSync(outPath, JSON.stringify(data));
+    console.log('Reclassified existing sermons:', categoryCounts);
+    return;
+  }
+
   if (!fs.existsSync(bibleIndexPath)) {
     throw new Error('bible-index.json not found. Run `npm run build:bible` first.');
   }
@@ -607,10 +680,13 @@ async function main() {
   }
 
   sermons.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  classifyCategories(sermons);
 
   const deptCounts = { main: 0, youth: 0, teen: 0 };
+  const categoryCounts = {};
   for (const s of sermons) {
     deptCounts[s.dept] = (deptCounts[s.dept] || 0) + 1;
+    categoryCounts[s.category] = (categoryCounts[s.category] || 0) + 1;
   }
 
   const payload = {
@@ -627,6 +703,7 @@ async function main() {
     parsedCount: sermons.length,
     unparsedCount,
     deptCounts,
+    categoryCounts,
     sermons,
   };
 

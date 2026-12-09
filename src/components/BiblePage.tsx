@@ -10,8 +10,9 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { DEPT_META, type BibleBookData, type BibleIndex, type Sermon } from '../types';
+import type { BibleBookData, BibleIndex, Sermon, SermonCategory } from '../types';
 import type { BookAggregate } from '../hooks/useArchiveData';
+import { CategoryIconBox, CategoryPill } from './CategoryBadge';
 
 interface BiblePageProps {
   bibleIndex: BibleIndex;
@@ -567,57 +568,68 @@ export function BiblePage({
           </div>
 
           <div className="max-h-80 divide-y divide-stone-100 overflow-y-auto p-2">
-            {popover.sermons.map(sermon => (
-              <a
-                key={sermon.id}
-                href={`https://www.youtube.com/watch?v=${sermon.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group flex gap-3 rounded-xl p-2 transition-colors hover:bg-amber-50/70"
-              >
-                <div className="relative h-16 w-28 shrink-0 overflow-hidden rounded-lg bg-stone-900">
-                  <img
-                    src={`https://i.ytimg.com/vi/${sermon.id}/mqdefault.jpg`}
-                    alt={sermon.title}
-                    className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 transition-opacity group-hover:opacity-100">
-                    <Play className="h-5 w-5 fill-white text-white" />
+            {popover.sermons.map(sermon => {
+              const cat: SermonCategory =
+                sermon.category ??
+                (sermon.dept === 'youth'
+                  ? 'youth'
+                  : sermon.dept === 'teen'
+                    ? 'teen'
+                    : 'sunday_am');
+              return (
+                <a
+                  key={sermon.id}
+                  href={`https://www.youtube.com/watch?v=${sermon.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex items-center sm:items-start gap-2.5 sm:gap-3 rounded-xl p-2 transition-colors hover:bg-amber-50/70"
+                >
+                  {/* Mobile: Category icon (no thumbnail) */}
+                  <div className="sm:hidden">
+                    <CategoryIconBox category={cat} size="sm" />
                   </div>
-                </div>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    {sermon.dept && DEPT_META[sermon.dept] && (
-                      <span
-                        className={`shrink-0 rounded border px-1 py-0.2 text-[9px] font-bold ${DEPT_META[sermon.dept].badgeClass}`}
-                      >
-                        {DEPT_META[sermon.dept].label}
+                  {/* Desktop: YouTube thumbnail */}
+                  <div className="relative hidden sm:block h-16 w-28 shrink-0 overflow-hidden rounded-lg bg-stone-900">
+                    <img
+                      src={`https://i.ytimg.com/vi/${sermon.id}/mqdefault.jpg`}
+                      alt={sermon.title}
+                      className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 transition-opacity group-hover:opacity-100">
+                      <Play className="h-5 w-5 fill-white text-white" />
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="hidden sm:inline-flex">
+                        <CategoryPill category={cat} />
                       </span>
-                    )}
-                    <p className="truncate text-[11px] font-semibold text-amber-700">
-                      {sermon.passage}
+                      <p className="truncate text-[11px] font-semibold text-amber-700">
+                        {sermon.passage}
+                      </p>
+                    </div>
+                    <p className="mt-0.5 line-clamp-2 text-xs font-bold text-stone-900 group-hover:text-amber-800 leading-snug">
+                      {sermon.title}
                     </p>
-                  </div>
-                  <p className="mt-0.5 line-clamp-2 text-xs font-bold text-stone-900 group-hover:text-amber-800 leading-snug">
-                    {sermon.title}
-                  </p>
-                  <div className="mt-1 flex items-center gap-2 text-[11px] text-stone-500">
-                    <span className="inline-flex items-center gap-0.5 font-medium text-stone-700">
-                      <User className="h-3 w-3 text-stone-400" />
-                      {sermon.preacher}
-                    </span>
-                    {sermon.date && (
-                      <span className="inline-flex items-center gap-0.5 tabular-nums">
-                        <Calendar className="h-3 w-3 text-stone-400" />
-                        {sermon.date}
+                    <div className="mt-1 flex items-center gap-2 text-[11px] text-stone-500">
+                      <span className="inline-flex items-center gap-0.5 font-medium text-stone-700">
+                        <User className="h-3 w-3 text-stone-400" />
+                        {sermon.preacher}
                       </span>
-                    )}
-                    <ExternalLink className="ml-auto h-3 w-3 text-stone-400 group-hover:text-amber-700" />
+                      {sermon.date && (
+                        <span className="inline-flex items-center gap-0.5 tabular-nums">
+                          <Calendar className="h-3 w-3 text-stone-400" />
+                          {sermon.date}
+                        </span>
+                      )}
+                      <ExternalLink className="ml-auto h-3 w-3 text-stone-400 group-hover:text-amber-700" />
+                    </div>
                   </div>
-                </div>
-              </a>
-            ))}
+                </a>
+              );
+            })}
           </div>
         </div>
       )}

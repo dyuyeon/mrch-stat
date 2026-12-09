@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { BibleIndex, DeptFilter, Sermon, SermonsDataset } from '../types';
+import type { BibleIndex, CategoryFilter, Sermon, SermonsDataset } from '../types';
 
 export interface BookAggregate {
   bookId: number;
@@ -11,7 +11,7 @@ export interface BookAggregate {
   verseSermons: Map<string, Sermon[]>;
 }
 
-export function useArchiveData(deptFilter: DeptFilter) {
+export function useArchiveData(categoryFilter: CategoryFilter) {
   const [bibleIndex, setBibleIndex] = useState<BibleIndex | null>(null);
   const [sermonsData, setSermonsData] = useState<SermonsDataset | null>(null);
   const [loading, setLoading] = useState(true);
@@ -75,8 +75,14 @@ export function useArchiveData(deptFilter: DeptFilter) {
     let filteredTotalSermons = 0;
 
     for (const sermon of sermonsData.sermons) {
-      const sermonDept = sermon.dept ?? 'main';
-      if (deptFilter !== 'all' && sermonDept !== deptFilter) continue;
+      const dept = sermon.dept ?? 'main';
+      const cat = sermon.category ?? (dept === 'youth' ? 'youth' : dept === 'teen' ? 'teen' : 'sunday_am');
+
+      if (categoryFilter === 'main_all') {
+        if (dept !== 'main') continue;
+      } else if (categoryFilter !== 'all') {
+        if (cat !== categoryFilter) continue;
+      }
 
       filteredTotalSermons++;
 
@@ -148,7 +154,7 @@ export function useArchiveData(deptFilter: DeptFilter) {
       preacherCount: preachers.size,
       maxBookSermons,
     };
-  }, [bibleIndex, sermonsData, deptFilter]);
+  }, [bibleIndex, sermonsData, categoryFilter]);
 
   return { bibleIndex, sermonsData, aggregates, loading, error };
 }

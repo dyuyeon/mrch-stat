@@ -3,7 +3,7 @@ import { Header } from './components/Header';
 import { StatsPage } from './components/StatsPage';
 import { BiblePage } from './components/BiblePage';
 import { useArchiveData } from './hooks/useArchiveData';
-import type { ActivePage, DeptFilter, RouteState } from './types';
+import type { ActivePage, CategoryFilter, RouteState } from './types';
 
 function parseHash(): RouteState {
   const raw = window.location.hash.replace(/^#\/?/, '');
@@ -29,8 +29,8 @@ function writeHash(state: RouteState) {
 }
 
 export function App() {
-  const [deptFilter, setDeptFilter] = useState<DeptFilter>('all');
-  const { bibleIndex, sermonsData, aggregates, loading, error } = useArchiveData(deptFilter);
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
+  const { bibleIndex, sermonsData, aggregates, loading, error } = useArchiveData(categoryFilter);
   const [route, setRoute] = useState<RouteState>(() => {
     if (window.location.hash) return parseHash();
     return { page: 'stats', bookId: 1, chapter: null, highlightVerse: null };
@@ -80,10 +80,11 @@ export function App() {
           });
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-        deptFilter={deptFilter}
-        onChangeDept={setDeptFilter}
+        categoryFilter={categoryFilter}
+        onChangeCategory={setCategoryFilter}
         totalSermons={sermonsData.parsedCount}
         deptCounts={sermonsData.deptCounts}
+        categoryCounts={sermonsData.categoryCounts}
         updatedAt={sermonsData.updatedAt}
         channelUrl={sermonsData.channelUrl}
       />

@@ -1,16 +1,19 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Calendar,
   ExternalLink,
+  LayoutGrid,
+  List,
   Play,
   Search,
   User,
   X,
 } from 'lucide-react';
-import { DEPT_META, type BibleIndex, type Sermon } from '../types';
+import { CATEGORY_META, type BibleIndex, type Sermon, type SermonCategory } from '../types';
 import type { BookAggregate } from '../hooks/useArchiveData';
 import { ChapterChart } from './ChapterChart';
+import { CategoryIconBox, CategoryPill } from './CategoryBadge';
 
 interface StatsPageProps {
   bibleIndex: BibleIndex;
@@ -46,7 +49,21 @@ export function StatsPage({
   const [searchQuery, setSearchQuery] = useState('');
   const [preacherFilter, setPreacherFilter] = useState('ALL');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [viewMode, setViewMode] = useState<'compact' | 'card'>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 640 ? 'compact' : 'card'
+  );
+  const userToggledViewRef = useRef(false);
   const detailRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function onResize() {
+      if (!userToggledViewRef.current) {
+        setViewMode(window.innerWidth < 640 ? 'compact' : 'card');
+      }
+    }
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const otBooks = useMemo(
     () => bibleIndex.books.filter(b => b.testament === 'OT'),
@@ -352,6 +369,42 @@ export function StatsPage({
                   ))}
                 </select>
               )}
+
+              {/* View Mode Toggle: Compact (Mobile-friendly) vs Card */}
+              <div className="inline-flex items-center rounded-lg border border-stone-200 bg-stone-100 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    userToggledViewRef.current = true;
+                    setViewMode('compact');
+                  }}
+                  title="컴팩트 리스트 (썸네일 생략)"
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    viewMode === 'compact'
+                      ? 'bg-white text-amber-800 shadow-xs'
+                      : 'text-stone-500 hover:text-stone-800'
+                  }`}
+                >
+                  <List className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">리스트</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    userToggledViewRef.current = true;
+                    setViewMode('card');
+                  }}
+                  title="썸네일 카드 보기"
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    viewMode === 'card'
+                      ? 'bg-white text-amber-800 shadow-xs'
+                      : 'text-stone-500 hover:text-stone-800'
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">카드</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -370,12 +423,108 @@ export function StatsPage({
                 </button>
               )}
             </div>
+          ) : viewMode === 'compact' ? (
+            <>
+              <div className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200/80 bg-white">
+                {filteredSermons.slice(0, visibleCount).map(sermon => {
+                  const firstRef =
+                    sermon.refs.find(r => r.bookId === selectedBook.id) ?? sermon.refs[0];
+                  const cat: SermonCategory =
+                    sermon.category ??
+                    (sermon.dept === 'youth'
+                      ? 'youth'
+                      : sermon.dept === 'teen'
+                        ? 'teen'
+                        : 'sunday_am');
+                  const catMeta = CATEGORY_META[cat];
+
+                  return (
+                    <div
+                      key={sermon.id}
+                      className="group flex items-center gap-2.5 px-3 py-2.5 transition-colors hover:bg-amber-50/50 sm:px-4"
+                    >
+                      <CategoryIconBox category={cat} size="sm" />
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <a
+                            href={`https://www.youtube.com/watch?v=${sermon.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="truncate text-[13px] font-bold text-stone-900 group-hover:text-amber-800"
+                          >
+                            {sermon.title}
+                          </a>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500">
+                          <span className="font-semibold text-stone-600">
+                            {catMeta.label}
+                          </span>
+                          <span className="text-stone-300">·</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenInBible(
+                                firstRef.bookId,
+                                firstRef.chapter,
+                                firstRef.startVerse
+                              )
+                            }
+                            className="font-semibold text-amber-700 hover:underline cursor-pointer truncate max-w-[160px] sm:max-w-none"
+                            title="성경 하이라이트에서 보기"
+                          >
+                            {sermon.passage}
+                          </button>
+                          <span className="text-stone-300">·</span>
+                          <span className="text-stone-600">{sermon.preacher}</span>
+                          {sermon.date && (
+                            <>
+                              <span className="text-stone-300">·</span>
+                              <span className="tabular-nums text-stone-400">{sermon.date}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      <a
+                        href={`https://www.youtube.com/watch?v=${sermon.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-stone-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                        aria-label="유튜브에서 보기"
+                      >
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                      </a>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {visibleCount < filteredSermons.length && (
+                <div className="mt-4 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(c => c + PAGE_SIZE)}
+                    className="rounded-xl border border-stone-300 bg-white px-5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
+                  >
+                    더 보기 ({Math.min(visibleCount, filteredSermons.length)} / {filteredSermons.length}편)
+                  </button>
+                </div>
+              )}
+            </>
           ) : (
             <>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
                 {filteredSermons.slice(0, visibleCount).map(sermon => {
                   const firstRef =
                     sermon.refs.find(r => r.bookId === selectedBook.id) ?? sermon.refs[0];
+                  const cat: SermonCategory =
+                    sermon.category ??
+                    (sermon.dept === 'youth'
+                      ? 'youth'
+                      : sermon.dept === 'teen'
+                        ? 'teen'
+                        : 'sunday_am');
                   return (
                     <article
                       key={sermon.id}
@@ -408,13 +557,7 @@ export function StatsPage({
                       <div className="flex flex-1 flex-col justify-between p-3.5">
                         <div>
                           <div className="mb-1.5 flex items-center gap-1.5 min-w-0">
-                            {sermon.dept && DEPT_META[sermon.dept] && (
-                              <span
-                                className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${DEPT_META[sermon.dept].badgeClass}`}
-                              >
-                                {DEPT_META[sermon.dept].label}
-                              </span>
-                            )}
+                            <CategoryPill category={cat} />
                             <button
                               type="button"
                               onClick={() =>

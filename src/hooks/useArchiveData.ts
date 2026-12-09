@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { BibleIndex, Sermon, SermonsDataset } from '../types';
+import type { BibleIndex, DeptFilter, Sermon, SermonsDataset } from '../types';
 
 export interface BookAggregate {
   bookId: number;
@@ -11,7 +11,7 @@ export interface BookAggregate {
   verseSermons: Map<string, Sermon[]>;
 }
 
-export function useArchiveData() {
+export function useArchiveData(deptFilter: DeptFilter) {
   const [bibleIndex, setBibleIndex] = useState<BibleIndex | null>(null);
   const [sermonsData, setSermonsData] = useState<SermonsDataset | null>(null);
   const [loading, setLoading] = useState(true);
@@ -53,6 +53,7 @@ export function useArchiveData() {
     if (!bibleIndex || !sermonsData) {
       return {
         byBook,
+        filteredTotalSermons: 0,
         coveredBooks: 0,
         coveredVerses: 0,
         preacherCount: 0,
@@ -71,9 +72,20 @@ export function useArchiveData() {
     }
 
     const preachers = new Set<string>();
+    let filteredTotalSermons = 0;
 
     for (const sermon of sermonsData.sermons) {
-      if (sermon.preacher && sermon.preacher !== '명륜교회') {
+      const sermonDept = sermon.dept ?? 'main';
+      if (deptFilter !== 'all' && sermonDept !== deptFilter) continue;
+
+      filteredTotalSermons++;
+
+      if (
+        sermon.preacher &&
+        sermon.preacher !== '명륜교회' &&
+        sermon.preacher !== '명륜교회 청년부' &&
+        sermon.preacher !== '명륜교회 중고등부'
+      ) {
         preachers.add(sermon.preacher);
       }
 
@@ -130,12 +142,13 @@ export function useArchiveData() {
 
     return {
       byBook,
+      filteredTotalSermons,
       coveredBooks,
       coveredVerses,
       preacherCount: preachers.size,
       maxBookSermons,
     };
-  }, [bibleIndex, sermonsData]);
+  }, [bibleIndex, sermonsData, deptFilter]);
 
   return { bibleIndex, sermonsData, aggregates, loading, error };
 }

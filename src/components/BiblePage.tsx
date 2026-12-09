@@ -10,7 +10,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import type { BibleBookData, BibleIndex, Sermon } from '../types';
+import { DEPT_META, type BibleBookData, type BibleIndex, type Sermon } from '../types';
 import type { BookAggregate } from '../hooks/useArchiveData';
 
 interface BiblePageProps {
@@ -587,9 +587,18 @@ export function BiblePage({
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[11px] font-semibold text-amber-700">
-                    {sermon.passage}
-                  </p>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {sermon.dept && DEPT_META[sermon.dept] && (
+                      <span
+                        className={`shrink-0 rounded border px-1 py-0.2 text-[9px] font-bold ${DEPT_META[sermon.dept].badgeClass}`}
+                      >
+                        {DEPT_META[sermon.dept].label}
+                      </span>
+                    )}
+                    <p className="truncate text-[11px] font-semibold text-amber-700">
+                      {sermon.passage}
+                    </p>
+                  </div>
                   <p className="mt-0.5 line-clamp-2 text-xs font-bold text-stone-900 group-hover:text-amber-800 leading-snug">
                     {sermon.title}
                   </p>

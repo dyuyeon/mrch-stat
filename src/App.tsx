@@ -3,7 +3,7 @@ import { Header } from './components/Header';
 import { StatsPage } from './components/StatsPage';
 import { BiblePage } from './components/BiblePage';
 import { useArchiveData } from './hooks/useArchiveData';
-import type { ActivePage, RouteState } from './types';
+import type { ActivePage, DeptFilter, RouteState } from './types';
 
 function parseHash(): RouteState {
   const raw = window.location.hash.replace(/^#\/?/, '');
@@ -29,7 +29,8 @@ function writeHash(state: RouteState) {
 }
 
 export function App() {
-  const { bibleIndex, sermonsData, aggregates, loading, error } = useArchiveData();
+  const [deptFilter, setDeptFilter] = useState<DeptFilter>('all');
+  const { bibleIndex, sermonsData, aggregates, loading, error } = useArchiveData(deptFilter);
   const [route, setRoute] = useState<RouteState>(() => {
     if (window.location.hash) return parseHash();
     return { page: 'stats', bookId: 1, chapter: null, highlightVerse: null };
@@ -79,7 +80,10 @@ export function App() {
           });
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+        deptFilter={deptFilter}
+        onChangeDept={setDeptFilter}
         totalSermons={sermonsData.parsedCount}
+        deptCounts={sermonsData.deptCounts}
         updatedAt={sermonsData.updatedAt}
         channelUrl={sermonsData.channelUrl}
       />
@@ -89,7 +93,7 @@ export function App() {
           <StatsPage
             bibleIndex={bibleIndex}
             byBook={aggregates.byBook}
-            totalSermons={sermonsData.parsedCount}
+            totalSermons={aggregates.filteredTotalSermons}
             coveredBooks={aggregates.coveredBooks}
             coveredVerses={aggregates.coveredVerses}
             preacherCount={aggregates.preacherCount}
@@ -135,16 +139,7 @@ export function App() {
           명륜교회 말씀 아카이브 · 성경 본문: 개역한글판 (1961, 저작권 만료)
         </p>
         <p className="mt-1 text-stone-400">
-          유튜브 채널{' '}
-          <a
-            href={sermonsData.channelUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline hover:text-amber-700"
-          >
-            {sermonsData.channelHandle}
-          </a>
-          의 라이브 설교 제목을 기준으로 자동 분류됩니다.
+          명륜교회 본당 · 청년부 · 중고등부 유튜브 채널의 라이브 및 일반 설교 영상을 기준으로 자동 분류됩니다.
         </p>
       </footer>
     </div>

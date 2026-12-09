@@ -8,7 +8,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import type { BibleIndex, Sermon } from '../types';
+import { DEPT_META, type BibleIndex, type Sermon } from '../types';
 import type { BookAggregate } from '../hooks/useArchiveData';
 import { ChapterChart } from './ChapterChart';
 
@@ -129,7 +129,7 @@ export function StatsPage({
       {/* Overview Summary Strip */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium text-stone-500">분류된 라이브 설교</p>
+          <p className="text-xs font-medium text-stone-500">분류된 설교 영상</p>
           <p className="mt-1 text-2xl font-bold tracking-tight text-stone-900 tabular-nums">
             {totalSermons.toLocaleString()}
             <span className="ml-1 text-sm font-normal text-stone-500">편</span>
@@ -407,7 +407,14 @@ export function StatsPage({
 
                       <div className="flex flex-1 flex-col justify-between p-3.5">
                         <div>
-                          <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <div className="mb-1.5 flex items-center gap-1.5 min-w-0">
+                            {sermon.dept && DEPT_META[sermon.dept] && (
+                              <span
+                                className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${DEPT_META[sermon.dept].badgeClass}`}
+                              >
+                                {DEPT_META[sermon.dept].label}
+                              </span>
+                            )}
                             <button
                               type="button"
                               onClick={() =>
@@ -417,7 +424,7 @@ export function StatsPage({
                                   firstRef.startVerse
                                 )
                               }
-                              className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200/80 hover:bg-amber-100 transition-colors cursor-pointer truncate max-w-full"
+                              className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200/80 hover:bg-amber-100 transition-colors cursor-pointer truncate min-w-0"
                               title="성경 하이라이트에서 이 본문 보기"
                             >
                               <BookOpen className="h-3 w-3 shrink-0" />

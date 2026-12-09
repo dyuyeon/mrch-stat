@@ -8,8 +8,29 @@ const rootDir = path.resolve(__dirname, '..');
 const bibleIndexPath = path.join(rootDir, 'public', 'data', 'bible-index.json');
 const outPath = path.join(rootDir, 'public', 'data', 'sermons.json');
 
-const HANDLE = '명륜교회-k3k';
-const CHANNEL_URL = 'https://www.youtube.com/@' + encodeURIComponent(HANDLE) + '/streams';
+const CHANNELS = [
+  {
+    dept: 'main',
+    deptLabel: '본당',
+    handle: '명륜교회-k3k',
+    url: 'https://www.youtube.com/@명륜교회-k3k',
+    tabs: ['streams', 'videos'],
+  },
+  {
+    dept: 'youth',
+    deptLabel: '청년부',
+    handle: '명륜교회제1청년',
+    url: 'https://www.youtube.com/@명륜교회제1청년',
+    tabs: ['streams', 'videos'],
+  },
+  {
+    dept: 'teen',
+    deptLabel: '중고등부',
+    handle: '명륜교회중고등부',
+    url: 'https://www.youtube.com/@명륜교회중고등부',
+    tabs: ['streams', 'videos'],
+  },
+];
 
 const HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -24,8 +45,6 @@ function extractItem(item) {
     const lvm = content.lockupViewModel;
     const videoId = lvm.contentId;
     const title = lvm.metadata?.lockupMetadataViewModel?.title?.content || '';
-    const rows = lvm.metadata?.lockupMetadataViewModel?.metadata?.contentMetadataViewModel?.metadataRows || [];
-    const metaTexts = rows.flatMap(r => (r.metadataParts || []).map(p => p.text?.content).filter(Boolean));
     const overlays = lvm.contentImage?.thumbnailViewModel?.overlays || [];
     let duration = '';
     for (const ov of overlays) {
@@ -34,19 +53,15 @@ function extractItem(item) {
         if (b.thumbnailBadgeViewModel?.text) duration = b.thumbnailBadgeViewModel.text;
       }
     }
-    return { videoId, title, metaTexts, duration };
+    return { videoId, title, duration };
   }
 
   if (content.videoRenderer) {
     const vr = content.videoRenderer;
     const videoId = vr.videoId;
     const title = vr.title?.runs?.map(r => r.text).join('') || '';
-    const metaTexts = [
-      vr.viewCountText?.simpleText,
-      vr.publishedTimeText?.simpleText,
-    ].filter(Boolean);
     const duration = vr.lengthText?.simpleText || '';
-    return { videoId, title, metaTexts, duration };
+    return { videoId, title, duration };
   }
 
   return null;
@@ -60,22 +75,32 @@ function findContinuation(items) {
   return null;
 }
 
-async function fetchAllStreams() {
-  console.log(`Fetching YouTube streams from @${HANDLE}...`);
-  const res = await fetch(CHANNEL_URL, { headers: HEADERS });
-  if (!res.ok) throw new Error(`HTTP ${res.status} fetching channel`);
+let cachedApiKey = null;
+let cachedClientVersion = '2.20261206.00.00';
+
+async function fetchChannelTab(handle, tab) {
+  const url = `https://www.youtube.com/@${encodeURIComponent(handle)}/${tab}`;
+  const res = await fetch(url, { headers: HEADERS });
+  if (!res.ok) return [];
   const html = await res.text();
   const initMatch = html.match(/var ytInitialData = ({.+?});<\/script>/);
-  if (!initMatch) throw new Error('ytInitialData not found');
+  if (!initMatch) return [];
+
+  const apiKey = html.match(/"INNERTUBE_API_KEY":"([^"]+)"/)?.[1];
+  const clientVersion = html.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/)?.[1];
+  if (apiKey) cachedApiKey = apiKey;
+  if (clientVersion) cachedClientVersion = clientVersion;
 
   const data = JSON.parse(initMatch[1]);
-  const apiKey = html.match(/"INNERTUBE_API_KEY":"([^"]+)"/)?.[1];
-  const clientVersion = html.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/)?.[1] || '2.20261206.00.00';
-
   const tabs = data.contents?.twoColumnBrowseResultsRenderer?.tabs || [];
-  const streamsTab = tabs.find(t => t.tabRenderer?.selected);
-  const firstItems = streamsTab?.tabRenderer?.content?.richGridRenderer?.contents || [];
+  const selectedTab = tabs.find(t => t.tabRenderer?.selected);
+  const selectedTitle = selectedTab?.tabRenderer?.title || '';
+  // Guard: if a channel has no /videos or /streams tab, YouTube redirects to "홈"
+  if (selectedTitle === '홈' || selectedTitle === 'Home') {
+    return [];
+  }
 
+  const firstItems = selectedTab?.tabRenderer?.content?.richGridRenderer?.contents || [];
   const videos = [];
   const seen = new Set();
 
@@ -95,12 +120,12 @@ async function fetchAllStreams() {
 
   while (token && page < 100) {
     page++;
-    const contRes = await fetch(`https://www.youtube.com/youtubei/v1/browse?key=${apiKey}`, {
+    const contRes = await fetch(`https://www.youtube.com/youtubei/v1/browse?key=${cachedApiKey}`, {
       method: 'POST',
       headers: { ...HEADERS, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         context: {
-          client: { clientName: 'WEB', clientVersion, hl: 'ko', gl: 'KR' },
+          client: { clientName: 'WEB', clientVersion: cachedClientVersion, hl: 'ko', gl: 'KR' },
         },
         continuation: token,
       }),
@@ -118,8 +143,52 @@ async function fetchAllStreams() {
     token = findContinuation(nextItems);
   }
 
-  console.log(`Fetched ${videos.length} streams across ${page} pages.`);
   return videos;
+}
+
+async function fetchVideoDetails(videoId) {
+  if (!cachedApiKey) return null;
+  try {
+    const res = await fetch(`https://www.youtube.com/youtubei/v1/player?key=${cachedApiKey}`, {
+      method: 'POST',
+      headers: { ...HEADERS, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        context: { client: { clientName: 'WEB', clientVersion: cachedClientVersion, hl: 'ko', gl: 'KR' } },
+        videoId,
+      }),
+    });
+    if (!res.ok) return null;
+    const pr = await res.json();
+    const vd = pr.videoDetails || {};
+    const mf = pr.microformat?.playerMicroformatRenderer || {};
+    const rawDate = mf.publishDate || mf.uploadDate || '';
+    let publishDate = '';
+    if (rawDate) {
+      const d = new Date(rawDate);
+      if (!Number.isNaN(d.getTime())) {
+        // Convert to KST (UTC+9)
+        const kst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+        publishDate = kst.toISOString().slice(0, 10);
+      }
+    }
+    return {
+      description: vd.shortDescription || '',
+      publishDate,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function runPool(items, concurrency, fn) {
+  let idx = 0;
+  async function worker() {
+    while (idx < items.length) {
+      const i = idx++;
+      await fn(items[i], i);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
 }
 
 // Build alias lookup sorted by length desc
@@ -133,14 +202,19 @@ ALIAS_LIST.sort((a, b) => b.alias.length - a.alias.length);
 const ALIAS_MAP = new Map(ALIAS_LIST.map(x => [x.alias, x.bookId]));
 const ALIAS_PATTERN = ALIAS_LIST.map(x => x.alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
 
-function parseDate(rawTitle) {
+function parseDate(text) {
+  // 2026년 12월 6일
+  let m = text.match(/(20\d{2})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  if (m) {
+    return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
+  }
   // 2026. 12. 9. or 2022.04.13 or 2021-01-01
-  let m = rawTitle.match(/\b(20\d{2})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})\b/);
+  m = text.match(/\b(20\d{2})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})\b/);
   if (m) {
     return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
   }
   // YYMMDD at start e.g. 210502
-  m = rawTitle.match(/^\s*(\d{2})(\d{2})(\d{2})\b/);
+  m = text.match(/^\s*(\d{2})(\d{2})(\d{2})\b/);
   if (m) {
     const yy = Number(m[1]);
     const mm = Number(m[2]);
@@ -152,43 +226,47 @@ function parseDate(rawTitle) {
   return '';
 }
 
-function parsePreacher(rawTitle) {
-  const m = rawTitle.match(/([가-힣]{2,4})\s*(원로목사|위임목사|담임목사|부목사|목사|강도사|전도사|선교사|장로|교수)/);
+function parsePreacher(text) {
+  // Explicit label in description: "설교자 : 김현우 목사" or "설교 : ..." or "말씀 : ..."
+  const labeled = text.match(/(?:설교자|설교|강사|전하는\s*이)\s*[:：]\s*([^\n]+)/);
+  if (labeled) {
+    const val = labeled[1].trim();
+    const pm = val.match(/([가-힣]{2,4})\s*(원로목사|위임목사|담임목사|부목사|목사|강도사|전도사|선교사|장로|교수)/);
+    if (pm) return `${pm[1]} ${pm[2]}`;
+    if (val.length >= 2 && val.length <= 20) return val;
+  }
+  const m = text.match(/([가-힣]{2,4})\s*(원로목사|위임목사|담임목사|부목사|목사|강도사|전도사|선교사|장로|교수)/);
   if (m) return `${m[1]} ${m[2]}`;
   return '';
+}
+
+function parseLabeledField(desc, labels) {
+  if (!desc) return '';
+  const pattern = new RegExp(`(?:^|\\n)\\s*(?:${labels.join('|')})\\s*[:：]\\s*([^\\n]+)`, 'i');
+  const m = desc.match(pattern);
+  return m ? m[1].trim() : '';
 }
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
 }
 
-function parseScriptureRefs(rawTitle, bookStatsMap) {
+function parseScriptureRefs(text, bookStatsMap) {
   const refs = [];
   const matchedSpans = [];
+  if (!text) return { refs, matchedSpans };
 
-  // Match book alias (with optional "강해") followed by chapter/verse specification(s)
-  // Book alias must not be preceded by a Hangul syllable
   const bookRegex = new RegExp(`(?<![가-힣])(${ALIAS_PATTERN})(?:\\s*강해)?(?=\\s*\\d)`, 'g');
 
   let match;
-  while ((match = bookRegex.exec(rawTitle)) !== null) {
+  while ((match = bookRegex.exec(text)) !== null) {
     const alias = match[1];
     const bookId = ALIAS_MAP.get(alias);
     const stats = bookStatsMap.get(bookId);
     if (!stats) continue;
 
     const afterStart = match.index + match[0].length;
-    const rest = rawTitle.slice(afterStart);
-
-    // Try to consume one or more chapter/verse clauses starting at rest
-    // Supported clauses:
-    // 1. Multi-chapter colon: 1:1~2:10 or 1:1-2:10
-    // 2. Multi-chapter Korean: 1장 1절 ~ 2장 10절
-    // 3. Colon chapter:verse: 5:22-33 or 5:22~33 or 5:22
-    // 4. Korean chapter + verse: 5장 22-33절 or 5편 10~11절 or 5장 6절
-    // 5. Whole chapter: 23편 or 8장 (when NOT followed by verse digits)
-    // 6. Single-chapter book verse only: 1-5절 or 6절
-    // Plus comma-separated continuations like ", 6장 5-10절" or ", 15-20절" or ", 6:5-10"
+    const rest = text.slice(afterStart);
 
     let cursor = 0;
     let currentChapter = null;
@@ -196,7 +274,6 @@ function parseScriptureRefs(rawTitle, bookStatsMap) {
 
     while (cursor < rest.length) {
       const sub = rest.slice(cursor);
-      // Skip leading separator (comma / whitespace) if we already parsed one clause
       let sepLen = 0;
       if (parsedAny) {
         const sepMatch = sub.match(/^\s*[,·&]\s*/);
@@ -291,7 +368,7 @@ function parseScriptureRefs(rawTitle, bookStatsMap) {
         }
       }
 
-      // Pattern F: Single-chapter book verses ("유다서 1-5절") OR verse continuation after comma (", 15-20절")
+      // Pattern F: Single-chapter book verses OR verse continuation after comma (", 14절", ", 12~17절")
       if (!consumed && (currentChapter !== null || stats.chapterCount === 1)) {
         m = s.match(/^(\d{1,3})(?:\s*[-~–—]\s*(\d{1,3}))?\s*절?/);
         if (m && (currentChapter !== null || m[0].includes('절'))) {
@@ -321,13 +398,12 @@ function parseScriptureRefs(rawTitle, bookStatsMap) {
       matchedSpans.push({
         start: match.index,
         end: spanEnd,
-        text: rawTitle.slice(match.index, spanEnd).trim(),
+        text: text.slice(match.index, spanEnd).trim(),
       });
       bookRegex.lastIndex = spanEnd;
     }
   }
 
-  // Deduplicate identical refs
   const uniqueRefs = [];
   const seenKey = new Set();
   for (const r of refs) {
@@ -343,7 +419,6 @@ function parseScriptureRefs(rawTitle, bookStatsMap) {
 
 function formatPassageText(refs) {
   if (refs.length === 0) return '';
-  // Group consecutive refs of same book
   const parts = [];
   let prevBookId = null;
   for (const r of refs) {
@@ -360,25 +435,23 @@ function formatPassageText(refs) {
   return parts.join(', ');
 }
 
-function extractCleanTitle(rawTitle, dateStr, preacher, matchedSpans) {
-  // 1. Prefer quoted title 『...』, 「...」, "..."
-  const quoted = rawTitle.match(/[『「"]([^』」"]+)[』」"]/);
+function extractCleanTitle(rawTitle, preacher, matchedSpans, descTitle) {
+  if (descTitle && descTitle.length >= 2) {
+    return descTitle.replace(/^[『「"']|[』」"']$/g, '').trim();
+  }
+
+  const quoted = rawTitle.match(/[『「"“]([^』」"”]+)[』」"”]/);
   if (quoted && quoted[1].trim().length >= 2) {
     return quoted[1].trim();
   }
 
-  // 2. Old format: "210502 박세덕 목사(모세의 사명과 여호수아의 사명(오전 예배),출 17:14-16)"
   const parenOld = rawTitle.match(/^\d{6}\s+[가-힣]{2,4}\s*(?:목사|강도사|전도사)\s*\((.+)\)\s*$/);
   if (parenOld) {
-    let inner = parenOld[1];
-    // Remove trailing ",출 17:14-16"
-    inner = inner.replace(/,\s*[^,]+$/, '').trim();
+    const inner = parenOld[1].replace(/,\s*[^,]+$/, '').trim();
     if (inner.length >= 2) return inner;
   }
 
-  // 3. Strip matched scripture spans, date, preacher
   let t = rawTitle;
-  // Remove spans from right to left
   const sortedSpans = [...matchedSpans].sort((a, b) => b.start - a.start);
   for (const sp of sortedSpans) {
     t = t.slice(0, sp.start) + ' ' + t.slice(sp.end);
@@ -404,68 +477,165 @@ async function main() {
   const bibleIndex = JSON.parse(fs.readFileSync(bibleIndexPath, 'utf8'));
   const bookStatsMap = new Map(bibleIndex.books.map(b => [b.id, b]));
 
-  const fromFileArg = process.argv.find(a => a.startsWith('--from-file='));
-  let rawVideos;
-  if (fromFileArg) {
-    const p = fromFileArg.slice('--from-file='.length);
-    console.log('Loading raw streams from file:', p);
-    rawVideos = JSON.parse(fs.readFileSync(p, 'utf8'));
-  } else {
-    rawVideos = await fetchAllStreams();
-  }
-
-  const sermons = [];
-  const unparsed = [];
-
-  for (const v of rawVideos) {
-    const rawTitle = (v.title || '').trim();
-    const date = parseDate(rawTitle);
-    const preacher = parsePreacher(rawTitle);
-    const { refs, matchedSpans } = parseScriptureRefs(rawTitle, bookStatsMap);
-
-    if (refs.length > 0) {
-      const title = extractCleanTitle(rawTitle, date, preacher, matchedSpans);
-      const passage = formatPassageText(refs);
-      sermons.push({
-        id: v.videoId,
-        date,
-        title,
-        rawTitle,
-        preacher: preacher || '명륜교회',
-        passage,
-        duration: v.duration || '',
-        refs,
-      });
-    } else {
-      unparsed.push({ id: v.videoId, rawTitle });
+  // Load existing sermons.json as cache so weekly runs don't re-fetch old descriptions
+  const existingById = new Map();
+  const refreshAll = process.argv.includes('--refresh-all');
+  if (!refreshAll && fs.existsSync(outPath)) {
+    try {
+      const prev = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+      for (const s of prev.sermons || []) {
+        if (s.id && s.dept) existingById.set(s.id, s);
+      }
+      console.log(`Loaded ${existingById.size} cached sermons from previous run.`);
+    } catch {
+      // ignore
     }
   }
 
-  // Sort by date desc (fallback to original order)
+  const allRaw = [];
+  const seenVideoIds = new Set();
+
+  for (const ch of CHANNELS) {
+    for (const tab of ch.tabs) {
+      const sourceType = tab === 'streams' ? 'live' : 'video';
+      console.log(`Fetching @${ch.handle}/${tab} (${ch.deptLabel} ${sourceType})...`);
+      const list = await fetchChannelTab(ch.handle, tab);
+      let added = 0;
+      for (const v of list) {
+        if (!v.videoId || seenVideoIds.has(v.videoId)) continue;
+        seenVideoIds.add(v.videoId);
+        allRaw.push({
+          ...v,
+          dept: ch.dept,
+          deptLabel: ch.deptLabel,
+          sourceType,
+        });
+        added++;
+      }
+      console.log(`  -> ${list.length} found (${added} new unique)`);
+    }
+  }
+
+  // First pass: check which videos need description fetch
+  // (videos not in cache whose title doesn't already parse scripture refs, OR youth/teen videos where title/preacher is in description)
+  const needsDetail = [];
+  const prelim = [];
+
+  for (const v of allRaw) {
+    const cached = existingById.get(v.videoId);
+    if (cached && cached.dept === v.dept) {
+      prelim.push({ v, cached });
+      continue;
+    }
+
+    const rawTitle = (v.title || '').trim();
+    const titleParse = parseScriptureRefs(rawTitle, bookStatsMap);
+    const shouldFetchDesc = titleParse.refs.length === 0 || v.dept !== 'main';
+    const entry = { v, titleParse, detail: null };
+    prelim.push(entry);
+    if (shouldFetchDesc) {
+      needsDetail.push(entry);
+    }
+  }
+
+  if (needsDetail.length > 0) {
+    console.log(`Fetching descriptions for ${needsDetail.length} videos (concurrency 8)...`);
+    let done = 0;
+    await runPool(needsDetail, 8, async entry => {
+      entry.detail = await fetchVideoDetails(entry.v.videoId);
+      done++;
+      if (done % 50 === 0 || done === needsDetail.length) {
+        console.log(`  descriptions: ${done} / ${needsDetail.length}`);
+      }
+    });
+  }
+
+  const sermons = [];
+  let unparsedCount = 0;
+
+  for (const entry of prelim) {
+    if (entry.cached) {
+      sermons.push(entry.cached);
+      continue;
+    }
+
+    const { v, titleParse, detail } = entry;
+    const rawTitle = (v.title || '').trim();
+    const desc = detail?.description || '';
+
+    const descPassageLine = parseLabeledField(desc, ['본문', '성경본문', '말씀본문', '성경']);
+    const descTitleLine = parseLabeledField(desc, ['제목', '설교제목', '말씀제목']);
+
+    // Prefer refs from title first; if none, try labeled passage line; if none, try full description
+    let refs = titleParse.refs;
+    let matchedSpans = titleParse.matchedSpans;
+
+    if (refs.length === 0 && descPassageLine) {
+      const p = parseScriptureRefs(descPassageLine, bookStatsMap);
+      refs = p.refs;
+    }
+    if (refs.length === 0 && desc) {
+      const p = parseScriptureRefs(desc, bookStatsMap);
+      refs = p.refs;
+    }
+
+    if (refs.length === 0) {
+      unparsedCount++;
+      continue;
+    }
+
+    const date = parseDate(rawTitle) || parseDate(desc) || detail?.publishDate || '';
+    const preacher =
+      parsePreacher(rawTitle) ||
+      parsePreacher(desc) ||
+      (v.dept === 'youth' ? '명륜교회 청년부' : v.dept === 'teen' ? '명륜교회 중고등부' : '명륜교회');
+    const title = extractCleanTitle(rawTitle, preacher, matchedSpans, descTitleLine);
+    const passage = formatPassageText(refs);
+
+    sermons.push({
+      id: v.videoId,
+      date,
+      title,
+      rawTitle,
+      preacher,
+      passage,
+      duration: v.duration || '',
+      dept: v.dept,
+      sourceType: v.sourceType,
+      refs,
+    });
+  }
+
   sermons.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+  const deptCounts = { main: 0, youth: 0, teen: 0 };
+  for (const s of sermons) {
+    deptCounts[s.dept] = (deptCounts[s.dept] || 0) + 1;
+  }
 
   const payload = {
     updatedAt: new Date().toISOString(),
-    channelHandle: `@${HANDLE}`,
-    channelUrl: `https://www.youtube.com/@${HANDLE}/streams`,
-    totalVideos: rawVideos.length,
+    channelHandle: '@명륜교회-k3k',
+    channelUrl: 'https://www.youtube.com/@명륜교회-k3k',
+    channels: CHANNELS.map(c => ({
+      dept: c.dept,
+      label: c.deptLabel,
+      handle: `@${c.handle}`,
+      url: c.url,
+    })),
+    totalVideos: allRaw.length,
     parsedCount: sermons.length,
-    unparsedCount: unparsed.length,
+    unparsedCount,
+    deptCounts,
     sermons,
   };
 
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, JSON.stringify(payload));
 
-  console.log(`Parsed ${sermons.length} / ${rawVideos.length} streams with scripture references (${unparsed.length} without scripture refs).`);
+  console.log(`\nDone! Parsed ${sermons.length} / ${allRaw.length} total videos (${unparsedCount} without scripture refs).`);
+  console.log('By department:', deptCounts);
   console.log(`Saved to ${outPath} (${(fs.statSync(outPath).size / 1024).toFixed(1)} KB)`);
-
-  if (process.argv.includes('--debug-unparsed')) {
-    console.log('\n--- Sample unparsed titles (first 40) ---');
-    for (const u of unparsed.slice(0, 40)) {
-      console.log(' ', u.rawTitle);
-    }
-  }
 }
 
 main().catch(err => {

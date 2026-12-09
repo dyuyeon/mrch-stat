@@ -37,8 +37,6 @@ export function ChapterChart({
     ? (chapterSermons.get(activeInfoChapter)?.length ?? 0)
     : null;
 
-  const isScrollable = book.chapterCount > 45;
-
   function getHeatBg(count: number) {
     if (count === 0) return 'bg-stone-100/80 text-stone-400 border-stone-200/70 hover:bg-stone-200/70';
     const ratio = count / maxCount;
@@ -48,8 +46,17 @@ export function ChapterChart({
     return 'bg-amber-50 text-stone-800 border-amber-200/70 hover:bg-amber-100/80';
   }
 
+  function getBarColor(count: number) {
+    if (count === 0) return 'bg-stone-200/80';
+    const ratio = count / maxCount;
+    if (ratio >= 0.75) return 'bg-amber-500/90';
+    if (ratio >= 0.45) return 'bg-amber-400/90';
+    if (ratio >= 0.2) return 'bg-amber-300/90';
+    return 'bg-amber-200/90';
+  }
+
   return (
-    <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-xs">
+    <div className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-5 shadow-xs">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-bold text-stone-900">
@@ -105,79 +112,63 @@ export function ChapterChart({
       </div>
 
       {displayMode === 'chart' ? (
-        <div className={isScrollable ? 'overflow-x-auto pb-2' : ''}>
-          <div
-            className="flex items-end gap-[3px] pt-6 pb-1 px-0.5"
-            style={{
-              height: '200px',
-              minWidth: isScrollable ? `${book.chapterCount * 14}px` : undefined,
-            }}
-          >
-            {bars.map(({ chapter, count }) => {
-              const pct = count === 0 ? 0 : Math.max(10, Math.round((count / maxCount) * 100));
-              const isSelected = selectedChapter === chapter;
-              const isHovered = hoveredChapter === chapter;
+        /* Vertical-axis Horizontal Bar Chart (always contained cleanly inside card) */
+        <div className="max-h-[340px] space-y-1 overflow-y-auto px-1.5 py-1">
+          {bars.map(({ chapter, count }) => {
+            const pct = count === 0 ? 0 : Math.max(3, Math.round((count / maxCount) * 100));
+            const isSelected = selectedChapter === chapter;
 
-              let barColor = 'bg-stone-200/80';
-              if (count > 0) {
-                const ratio = count / maxCount;
-                if (ratio >= 0.75) barColor = 'bg-amber-500/90';
-                else if (ratio >= 0.45) barColor = 'bg-amber-400/90';
-                else if (ratio >= 0.2) barColor = 'bg-amber-300/90';
-                else barColor = 'bg-amber-200/90';
-                if (isHovered && !isSelected) barColor += ' brightness-95';
-              }
-
-              const selectedRing = isSelected
-                ? ' ring-2 ring-amber-600 ring-offset-1'
-                : '';
-
-              const showLabel =
-                book.chapterCount <= 30 ||
-                chapter === 1 ||
-                chapter === book.chapterCount ||
-                chapter % 5 === 0;
-
-              return (
-                <button
-                  key={chapter}
-                  type="button"
-                  onClick={() => onSelectChapter(isSelected ? null : chapter)}
-                  onMouseEnter={() => setHoveredChapter(chapter)}
-                  onMouseLeave={() => setHoveredChapter(null)}
-                  className="group relative flex h-full flex-1 flex-col items-center justify-end focus:outline-none cursor-pointer"
-                  title={`${book.name} ${chapter}${unit}: ${count}회`}
+            return (
+              <button
+                key={chapter}
+                type="button"
+                onClick={() => onSelectChapter(isSelected ? null : chapter)}
+                onMouseEnter={() => setHoveredChapter(chapter)}
+                onMouseLeave={() => setHoveredChapter(null)}
+                className={`group flex w-full items-center gap-2.5 rounded-lg px-2 py-1 text-left transition-all cursor-pointer hover:bg-stone-50 ${
+                  isSelected ? 'ring-2 ring-amber-600 bg-amber-50/40' : ''
+                }`}
+                title={`${book.name} ${chapter}${unit}: ${count}회`}
+              >
+                <span
+                  className={`w-11 shrink-0 text-right text-xs tabular-nums ${
+                    isSelected
+                      ? 'font-bold text-amber-800'
+                      : count > 0
+                        ? 'font-medium text-stone-700'
+                        : 'text-stone-400'
+                  }`}
                 >
-                  {count > 0 && (isHovered || isSelected || book.chapterCount <= 22) && (
-                    <span
-                      className={`mb-1 text-[10px] font-semibold tabular-nums leading-none ${
-                        isSelected || isHovered ? 'text-amber-800' : 'text-stone-400'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  )}
-                  <div className="flex w-full flex-1 items-end">
+                  {chapter}{unit}
+                </span>
+
+                <div className="h-4 min-w-0 flex-1 overflow-hidden rounded-sm bg-stone-100/80">
+                  {count > 0 ? (
                     <div
-                      className={`w-full rounded-t-sm transition-all duration-150 ${barColor}${selectedRing}`}
-                      style={{ height: count === 0 ? '4px' : `${pct}%` }}
+                      className={`h-full rounded-sm transition-all duration-150 ${getBarColor(
+                        count
+                      )} group-hover:brightness-95`}
+                      style={{ width: `${pct}%` }}
                     />
-                  </div>
-                  <span
-                    className={`mt-1.5 text-[10px] tabular-nums leading-none ${
-                      isSelected
-                        ? 'font-bold text-amber-800'
-                        : showLabel
-                          ? 'text-stone-500'
-                          : 'text-transparent group-hover:text-stone-500'
-                    }`}
-                  >
-                    {chapter}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                  ) : (
+                    <div className="h-full w-[2px] bg-stone-200" />
+                  )}
+                </div>
+
+                <span
+                  className={`w-8 shrink-0 text-right text-[11px] tabular-nums ${
+                    isSelected
+                      ? 'font-bold text-amber-800'
+                      : count > 0
+                        ? 'font-semibold text-stone-600'
+                        : 'text-stone-300'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </div>
       ) : (
         <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10 md:grid-cols-12 lg:grid-cols-15 max-h-64 overflow-y-auto p-1">

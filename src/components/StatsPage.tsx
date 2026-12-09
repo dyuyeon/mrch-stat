@@ -24,6 +24,7 @@ import {
 import type { BookAggregate } from '../hooks/useArchiveData';
 import { ChapterChart } from './ChapterChart';
 import { CategoryIconBox, CategoryPill } from './CategoryBadge';
+import { StatDetailModal, type StatModalType } from './StatDetailModal';
 
 type SortOrder = 'date_desc' | 'date_asc' | 'scripture';
 
@@ -74,6 +75,7 @@ export function StatsPage({
 }: StatsPageProps) {
   const [booksDisplayMode, setBooksDisplayMode] = useState<'buttons' | 'chart'>('buttons');
   const [hoveredBookId, setHoveredBookId] = useState<number | null>(null);
+  const [statModal, setStatModal] = useState<StatModalType>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [preacherFilter, setPreacherFilter] = useState('ALL');
   const [sortOrder, setSortOrder] = useState<SortOrder>('date_desc');
@@ -214,36 +216,75 @@ export function StatsPage({
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
-      {/* Overview Summary Strip */}
+      {/* Overview Summary Strip (Clickable for Detailed Popups) */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium text-stone-500">분류된 설교 영상</p>
+        <button
+          type="button"
+          onClick={() => setStatModal('sermons')}
+          className="group rounded-2xl border border-stone-200/80 bg-white p-4 text-left shadow-xs transition-all hover:border-amber-300 hover:shadow-md cursor-pointer"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-stone-500">분류된 설교 영상</p>
+            <span className="text-[10px] font-semibold text-amber-600 opacity-70 group-hover:opacity-100">
+              비율 보기 ↗
+            </span>
+          </div>
           <p className="mt-1 text-2xl font-bold tracking-tight text-stone-900 tabular-nums">
             {totalSermons.toLocaleString()}
             <span className="ml-1 text-sm font-normal text-stone-500">편</span>
           </p>
-        </div>
-        <div className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium text-stone-500">다룬 성경 권수</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatModal('books')}
+          className="group rounded-2xl border border-stone-200/80 bg-white p-4 text-left shadow-xs transition-all hover:border-amber-300 hover:shadow-md cursor-pointer"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-stone-500">다룬 성경 권수</p>
+            <span className="text-[10px] font-semibold text-amber-600 opacity-70 group-hover:opacity-100">
+              현황 보기 ↗
+            </span>
+          </div>
           <p className="mt-1 text-2xl font-bold tracking-tight text-amber-700 tabular-nums">
             {coveredBooks}
             <span className="ml-1 text-sm font-normal text-stone-500">/ 66권</span>
           </p>
-        </div>
-        <div className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium text-stone-500">설교된 성경 구절</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatModal('verses')}
+          className="group rounded-2xl border border-stone-200/80 bg-white p-4 text-left shadow-xs transition-all hover:border-amber-300 hover:shadow-md cursor-pointer"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-stone-500">설교된 성경 구절</p>
+            <span className="text-[10px] font-semibold text-amber-600 opacity-70 group-hover:opacity-100">
+              통독표 보기 ↗
+            </span>
+          </div>
           <p className="mt-1 text-2xl font-bold tracking-tight text-stone-900 tabular-nums">
             {coveredVerses.toLocaleString()}
             <span className="ml-1 text-sm font-normal text-stone-500">절 ({verseCoveragePct}%)</span>
           </p>
-        </div>
-        <div className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium text-stone-500">설교자</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatModal('preachers')}
+          className="group rounded-2xl border border-stone-200/80 bg-white p-4 text-left shadow-xs transition-all hover:border-amber-300 hover:shadow-md cursor-pointer"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-stone-500">설교자</p>
+            <span className="text-[10px] font-semibold text-amber-600 opacity-70 group-hover:opacity-100">
+              목록 보기 ↗
+            </span>
+          </div>
           <p className="mt-1 text-2xl font-bold tracking-tight text-stone-900 tabular-nums">
             {preacherCount}
             <span className="ml-1 text-sm font-normal text-stone-500">명</span>
           </p>
-        </div>
+        </button>
       </section>
 
       {/* 66 Books Selector: Buttons View or Chart View */}
@@ -322,7 +363,7 @@ export function StatsPage({
                   <span>많음</span>
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-13">
+              <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10 md:grid-cols-13 p-0.5">
                 {otBooks.map(book => {
                   const count = byBook.get(book.id)?.sermons.length ?? 0;
                   const isSelected = book.id === selectedBookId;
@@ -333,7 +374,8 @@ export function StatsPage({
                       onClick={() => handleBookClick(book.id)}
                       onMouseEnter={() => setHoveredBookId(book.id)}
                       onMouseLeave={() => setHoveredBookId(null)}
-                      className={`flex flex-col items-center justify-center rounded-xl border px-1.5 py-2 text-center transition-all cursor-pointer ${getBookTileHeatClass(
+                      title={`${book.name} (${count}편)`}
+                      className={`flex flex-col items-center justify-center rounded-lg border py-1.5 px-1 text-center transition-all cursor-pointer ${getBookTileHeatClass(
                         count
                       )} ${
                         isSelected
@@ -341,15 +383,15 @@ export function StatsPage({
                           : ''
                       }`}
                     >
-                      <span className="text-xs font-semibold leading-tight truncate max-w-full">
-                        {book.name}
+                      <span className="text-xs font-semibold leading-tight">
+                        {book.short}
                       </span>
                       <span
-                        className={`mt-0.5 text-[10px] tabular-nums ${
+                        className={`text-[10px] tabular-nums ${
                           count > 0 ? 'text-amber-800/80 font-medium' : 'text-stone-400'
                         }`}
                       >
-                        {count}편
+                        {count}
                       </span>
                     </button>
                   );
@@ -364,7 +406,7 @@ export function StatsPage({
                   신약 성경 · 27권
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 md:grid-cols-9">
+              <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10 md:grid-cols-13 p-0.5">
                 {ntBooks.map(book => {
                   const count = byBook.get(book.id)?.sermons.length ?? 0;
                   const isSelected = book.id === selectedBookId;
@@ -375,7 +417,8 @@ export function StatsPage({
                       onClick={() => handleBookClick(book.id)}
                       onMouseEnter={() => setHoveredBookId(book.id)}
                       onMouseLeave={() => setHoveredBookId(null)}
-                      className={`flex flex-col items-center justify-center rounded-xl border px-1.5 py-2 text-center transition-all cursor-pointer ${getBookTileHeatClass(
+                      title={`${book.name} (${count}편)`}
+                      className={`flex flex-col items-center justify-center rounded-lg border py-1.5 px-1 text-center transition-all cursor-pointer ${getBookTileHeatClass(
                         count
                       )} ${
                         isSelected
@@ -383,15 +426,15 @@ export function StatsPage({
                           : ''
                       }`}
                     >
-                      <span className="text-xs font-semibold leading-tight truncate max-w-full">
-                        {book.name}
+                      <span className="text-xs font-semibold leading-tight">
+                        {book.short}
                       </span>
                       <span
-                        className={`mt-0.5 text-[10px] tabular-nums ${
+                        className={`text-[10px] tabular-nums ${
                           count > 0 ? 'text-amber-800/80 font-medium' : 'text-stone-400'
                         }`}
                       >
-                        {count}편
+                        {count}
                       </span>
                     </button>
                   );
@@ -400,65 +443,73 @@ export function StatsPage({
             </div>
           </>
         ) : (
-          /* 66 Books Frequency Bar Chart */
-          <div className="overflow-x-auto pb-2">
-            <div
-              className="flex items-end gap-[3px] pt-6 pb-1 px-0.5"
-              style={{ height: '230px', minWidth: '860px' }}
-            >
-              {bibleIndex.books.map(book => {
-                const count = byBook.get(book.id)?.sermons.length ?? 0;
-                const pct =
-                  count === 0 ? 0 : Math.max(8, Math.round((count / maxBookSermons) * 100));
-                const isSelected = book.id === selectedBookId;
-                const isHovered = book.id === hoveredBookId;
+          /* 66 Books Vertical-Axis Horizontal Bar Chart (fixed 2-char label alignment) */
+          <div className="max-h-[420px] space-y-1 overflow-y-auto px-1.5 py-1">
+            {bibleIndex.books.map(book => {
+              const count = byBook.get(book.id)?.sermons.length ?? 0;
+              const pct =
+                count === 0 ? 0 : Math.max(2, Math.round((count / maxBookSermons) * 100));
+              const isSelected = book.id === selectedBookId;
 
-                return (
+              return (
+                <div key={book.id}>
+                  {book.id === 40 && (
+                    <div className="my-2 flex items-center gap-2 text-[10px] font-bold text-amber-800">
+                      <span className="h-px flex-1 bg-amber-200/80" />
+                      <span>신약 성경 (27권)</span>
+                      <span className="h-px flex-1 bg-amber-200/80" />
+                    </div>
+                  )}
                   <button
-                    key={book.id}
                     type="button"
                     onClick={() => handleBookClick(book.id)}
                     onMouseEnter={() => setHoveredBookId(book.id)}
                     onMouseLeave={() => setHoveredBookId(null)}
-                    className={`group relative flex h-full flex-1 flex-col items-center justify-end focus:outline-none cursor-pointer ${
-                      book.id === 40 ? 'ml-2' : ''
+                    className={`group flex w-full items-center gap-2.5 rounded-lg px-2 py-1 text-left transition-all cursor-pointer hover:bg-stone-50 ${
+                      isSelected ? 'ring-2 ring-amber-600 bg-amber-50/40' : ''
                     }`}
                     title={`${book.name}: ${count}편`}
                   >
-                    {count > 0 && (isHovered || isSelected) && (
-                      <span className="mb-1 text-[10px] font-bold tabular-nums leading-none text-amber-800">
-                        {count}
-                      </span>
-                    )}
-                    <div className="flex w-full flex-1 items-end">
-                      <div
-                        className={`w-full rounded-t-sm transition-all duration-150 ${getBookBarColor(
-                          count
-                        )} ${isHovered && !isSelected ? 'brightness-95' : ''} ${
-                          isSelected ? 'ring-2 ring-amber-600 ring-offset-1' : ''
-                        }`}
-                        style={{ height: count === 0 ? '4px' : `${pct}%` }}
-                      />
-                    </div>
                     <span
-                      className={`mt-1.5 text-[9px] leading-none ${
+                      className={`w-9 shrink-0 text-right text-xs ${
                         isSelected
                           ? 'font-bold text-amber-800'
                           : book.testament === 'NT'
-                            ? 'text-amber-900/70'
-                            : 'text-stone-500'
+                            ? 'font-medium text-amber-900/80'
+                            : 'font-medium text-stone-700'
                       }`}
                     >
                       {book.short}
                     </span>
+
+                    <div className="h-4 min-w-0 flex-1 overflow-hidden rounded-sm bg-stone-100/80">
+                      {count > 0 ? (
+                        <div
+                          className={`h-full rounded-sm transition-all duration-150 ${getBookBarColor(
+                            count
+                          )} group-hover:brightness-95`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      ) : (
+                        <div className="h-full w-[2px] bg-stone-200" />
+                      )}
+                    </div>
+
+                    <span
+                      className={`w-9 shrink-0 text-right text-[11px] tabular-nums ${
+                        isSelected
+                          ? 'font-bold text-amber-800'
+                          : count > 0
+                            ? 'font-semibold text-stone-600'
+                            : 'text-stone-300'
+                      }`}
+                    >
+                      {count}
+                    </span>
                   </button>
-                );
-              })}
-            </div>
-            <div className="mt-1 flex items-center justify-between text-[10px] text-stone-400 px-1">
-              <span>← 구약 39권 (창~말)</span>
-              <span>신약 27권 (마~계) →</span>
-            </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
@@ -919,6 +970,25 @@ export function StatsPage({
           </section>
         )}
       </div>
+
+      <StatDetailModal
+        type={statModal}
+        onClose={() => setStatModal(null)}
+        bibleIndex={bibleIndex}
+        byBook={byBook}
+        allFilteredSermons={allFilteredSermons}
+        coveredBooks={coveredBooks}
+        coveredVerses={coveredVerses}
+        onSelectChapterInBible={(bId, ch) => onOpenInBible(bId, ch)}
+        onSelectPreacher={name => {
+          onSelectBook(null);
+          setPreacherFilter(name);
+          setVisibleCount(PAGE_SIZE);
+          setTimeout(() => {
+            detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 50);
+        }}
+      />
     </div>
   );
 }

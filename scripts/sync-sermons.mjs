@@ -589,10 +589,12 @@ function normalizePreacher(preacher, dept) {
     p === '김건' ||
     p === '김건 목사' ||
     p === '김건호' ||
-    p === '김건호 목사'
+    p === '김건호 목사' ||
+    p === '김광호 목사'
   ) {
     return '김광원 목사';
   }
+  if (p === '조홍창 강도사') return '조홍창 목사';
   if (p === '명륜교회 중고등부' || p === '김현우 강도사') return '김현우 목사';
   return p;
 }

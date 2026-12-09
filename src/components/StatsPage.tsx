@@ -221,68 +221,62 @@ export function StatsPage({
         <button
           type="button"
           onClick={() => setStatModal('sermons')}
-          className="group rounded-2xl border border-stone-200/80 bg-white p-4 text-left shadow-xs transition-all hover:border-amber-300 hover:shadow-md cursor-pointer"
+          className="group rounded-2xl border border-stone-200/80 bg-white p-3.5 sm:p-4 text-left shadow-xs transition-all hover:border-amber-300 hover:shadow-md cursor-pointer"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-1">
             <p className="text-xs font-medium text-stone-500">분류된 설교 영상</p>
-            <span className="text-[10px] font-semibold text-amber-600 opacity-70 group-hover:opacity-100">
-              비율 보기 ↗
-            </span>
+            <span className="text-xs text-amber-600/60 group-hover:text-amber-600">↗</span>
           </div>
-          <p className="mt-1 text-2xl font-bold tracking-tight text-stone-900 tabular-nums">
+          <p className="mt-1 whitespace-nowrap text-lg sm:text-2xl font-bold tracking-tight text-stone-900 tabular-nums">
             {totalSermons.toLocaleString()}
-            <span className="ml-1 text-sm font-normal text-stone-500">편</span>
+            <span className="ml-1 text-xs sm:text-sm font-normal text-stone-500">편</span>
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => setStatModal('books')}
-          className="group rounded-2xl border border-stone-200/80 bg-white p-4 text-left shadow-xs transition-all hover:border-amber-300 hover:shadow-md cursor-pointer"
+          className="group rounded-2xl border border-stone-200/80 bg-white p-3.5 sm:p-4 text-left shadow-xs transition-all hover:border-amber-300 hover:shadow-md cursor-pointer"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-1">
             <p className="text-xs font-medium text-stone-500">다룬 성경 권수</p>
-            <span className="text-[10px] font-semibold text-amber-600 opacity-70 group-hover:opacity-100">
-              현황 보기 ↗
-            </span>
+            <span className="text-xs text-amber-600/60 group-hover:text-amber-600">↗</span>
           </div>
-          <p className="mt-1 text-2xl font-bold tracking-tight text-amber-700 tabular-nums">
+          <p className="mt-1 whitespace-nowrap text-lg sm:text-2xl font-bold tracking-tight text-amber-700 tabular-nums">
             {coveredBooks}
-            <span className="ml-1 text-sm font-normal text-stone-500">/ 66권</span>
+            <span className="ml-1 text-xs sm:text-sm font-normal text-stone-500">/ 66권</span>
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => setStatModal('verses')}
-          className="group rounded-2xl border border-stone-200/80 bg-white p-4 text-left shadow-xs transition-all hover:border-amber-300 hover:shadow-md cursor-pointer"
+          className="group rounded-2xl border border-stone-200/80 bg-white p-3.5 sm:p-4 text-left shadow-xs transition-all hover:border-amber-300 hover:shadow-md cursor-pointer"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-1">
             <p className="text-xs font-medium text-stone-500">설교된 성경 구절</p>
-            <span className="text-[10px] font-semibold text-amber-600 opacity-70 group-hover:opacity-100">
-              통독표 보기 ↗
-            </span>
+            <span className="text-xs text-amber-600/60 group-hover:text-amber-600">↗</span>
           </div>
-          <p className="mt-1 text-2xl font-bold tracking-tight text-stone-900 tabular-nums">
+          <p className="mt-1 whitespace-nowrap text-base sm:text-2xl font-bold tracking-tight text-stone-900 tabular-nums">
             {coveredVerses.toLocaleString()}
-            <span className="ml-1 text-sm font-normal text-stone-500">절 ({verseCoveragePct}%)</span>
+            <span className="ml-0.5 sm:ml-1 text-[11px] sm:text-sm font-normal text-stone-500">
+              절 ({verseCoveragePct}%)
+            </span>
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => setStatModal('preachers')}
-          className="group rounded-2xl border border-stone-200/80 bg-white p-4 text-left shadow-xs transition-all hover:border-amber-300 hover:shadow-md cursor-pointer"
+          className="group rounded-2xl border border-stone-200/80 bg-white p-3.5 sm:p-4 text-left shadow-xs transition-all hover:border-amber-300 hover:shadow-md cursor-pointer"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-1">
             <p className="text-xs font-medium text-stone-500">설교자</p>
-            <span className="text-[10px] font-semibold text-amber-600 opacity-70 group-hover:opacity-100">
-              목록 보기 ↗
-            </span>
+            <span className="text-xs text-amber-600/60 group-hover:text-amber-600">↗</span>
           </div>
-          <p className="mt-1 text-2xl font-bold tracking-tight text-stone-900 tabular-nums">
+          <p className="mt-1 whitespace-nowrap text-lg sm:text-2xl font-bold tracking-tight text-stone-900 tabular-nums">
             {preacherCount}
-            <span className="ml-1 text-sm font-normal text-stone-500">명</span>
+            <span className="ml-1 text-xs sm:text-sm font-normal text-stone-500">명</span>
           </p>
         </button>
       </section>

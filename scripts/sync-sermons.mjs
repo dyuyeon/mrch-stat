@@ -581,6 +581,7 @@ const PREACHER_ALIASES = {
   '명륜교회 중고등부': '김현우 목사',
   '김현우 강도사': '김현우 목사',
   '조홍창 강도사': '조홍창 목사',
+  '명륜교회 장로': '채희근 목사',
 };
 
 function normalizePreacher(preacher, dept) {

@@ -602,15 +602,15 @@ export function BiblePage({
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="hidden sm:inline-flex">
                         <CategoryPill category={cat} />
                       </span>
-                      <p className="truncate text-[11px] font-semibold text-amber-700">
+                      <p className="whitespace-normal break-keep text-[11px] font-semibold text-amber-700">
                         {sermon.passage}
                       </p>
                     </div>
-                    <p className="mt-0.5 break-words text-xs font-bold text-stone-900 group-hover:text-amber-800 leading-snug">
+                    <p className="mt-0.5 whitespace-normal break-keep text-xs font-bold text-stone-900 group-hover:text-amber-800 leading-snug">
                       {sermon.title}
                     </p>
                     <div className="mt-1 flex items-center gap-2 text-[11px] text-stone-500">

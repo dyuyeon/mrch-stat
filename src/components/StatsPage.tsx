@@ -722,7 +722,7 @@ export function StatsPage({
                           href={`https://www.youtube.com/watch?v=${sermon.id}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="block break-words text-[13.5px] font-bold leading-snug text-stone-900 group-hover:text-amber-800"
+                          className="block whitespace-normal break-keep text-[13.5px] font-bold leading-snug text-stone-900 group-hover:text-amber-800"
                         >
                           {sermon.title}
                         </a>
@@ -830,7 +830,7 @@ export function StatsPage({
 
                       <div className="flex flex-1 flex-col justify-between p-3.5">
                         <div>
-                          <div className="mb-1.5 flex items-center gap-1.5 min-w-0">
+                          <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
                             <CategoryPill category={cat} />
                             <button
                               type="button"
@@ -841,11 +841,11 @@ export function StatsPage({
                                   firstRef.startVerse
                                 )
                               }
-                              className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200/80 hover:bg-amber-100 transition-colors cursor-pointer truncate min-w-0"
+                              className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-left text-[11px] font-semibold text-amber-800 border border-amber-200/80 hover:bg-amber-100 transition-colors cursor-pointer whitespace-normal break-keep"
                               title="성경 하이라이트에서 이 본문 보기"
                             >
                               <BookOpen className="h-3 w-3 shrink-0" />
-                              <span className="truncate">{sermon.passage}</span>
+                              <span>{sermon.passage}</span>
                             </button>
                           </div>
 
@@ -853,7 +853,7 @@ export function StatsPage({
                             href={`https://www.youtube.com/watch?v=${sermon.id}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="block break-words text-sm font-bold text-stone-900 group-hover:text-amber-800 leading-snug"
+                            className="block whitespace-normal break-keep text-sm font-bold text-stone-900 group-hover:text-amber-800 leading-snug"
                           >
                             {sermon.title}
                           </a>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mrch-stat-v1';
+const CACHE_NAME = 'mrch-stat-v2';
 
 self.addEventListener('install', event => {
   self.skipWaiting();
@@ -27,12 +27,15 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  if (url.pathname.includes('/data/')) {
+  // Network-first for HTML/navigation and data JSON so updates appear immediately on first reload
+  if (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html') || url.pathname.includes('/data/')) {
     event.respondWith(
       fetch(req)
         .then(res => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then(c => c.put(req, clone));
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then(c => c.put(req, clone));
+          }
           return res;
         })
         .catch(() => caches.match(req))

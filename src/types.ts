@@ -40,6 +40,18 @@ export interface ChannelMeta {
   url: string;
 }
 
+export interface UnmappedVideo {
+  id: string;
+  date: string;
+  title: string;
+  rawTitle: string;
+  preacher: string;
+  duration: string;
+  dept: DeptId;
+  category: SermonCategory;
+  sourceType?: 'live' | 'video';
+}
+
 export interface SermonsDataset {
   updatedAt: string;
   channelHandle: string;
@@ -51,6 +63,7 @@ export interface SermonsDataset {
   deptCounts?: Record<DeptId, number>;
   categoryCounts?: Partial<Record<SermonCategory, number>>;
   sermons: Sermon[];
+  unmappedYouth?: UnmappedVideo[];
 }
 
 export interface BibleBookMeta {

@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Church, Layers, Youtube } from 'lucide-react';
+import { BarChart3, Bell, BellRing, BookOpen, Church, Download, Layers } from 'lucide-react';
 import {
   CATEGORY_META,
   type ActivePage,
@@ -16,8 +16,13 @@ interface HeaderProps {
   totalSermons: number;
   deptCounts?: Record<DeptId, number>;
   categoryCounts?: Partial<Record<SermonCategory, number>>;
+  unmappedYouthCount: number;
   updatedAt: string;
-  channelUrl: string;
+  isInstalled: boolean;
+  notifPermission: NotificationPermission;
+  onInstallClick: () => void;
+  onEnableNotifications: () => void;
+  onOpenRecentModal: () => void;
 }
 
 const ORDERED_CATEGORIES: SermonCategory[] = [
@@ -39,8 +44,13 @@ export function Header({
   totalSermons,
   deptCounts,
   categoryCounts,
+  unmappedYouthCount,
   updatedAt,
-  channelUrl,
+  isInstalled,
+  notifPermission,
+  onInstallClick,
+  onEnableNotifications,
+  onOpenRecentModal,
 }: HeaderProps) {
   const formattedDate = updatedAt
     ? new Date(updatedAt).toLocaleDateString('ko-KR', {
@@ -101,15 +111,45 @@ export function Header({
           </button>
         </nav>
 
-        <a
-          href={channelUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hidden items-center gap-1.5 rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 md:inline-flex"
-        >
-          <Youtube className="h-4 w-4 text-red-600" />
-          <span>명륜교회 유튜브</span>
-        </a>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={
+              notifPermission === 'granted' ? onOpenRecentModal : onEnableNotifications
+            }
+            title={
+              notifPermission === 'granted'
+                ? '지난 주 업데이트 설교 보기'
+                : '매주 설교 업데이트 알림 받기'
+            }
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              notifPermission === 'granted'
+                ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                : 'border-stone-200 bg-white text-stone-600 hover:border-amber-300 hover:text-amber-800'
+            }`}
+          >
+            {notifPermission === 'granted' ? (
+              <BellRing className="h-3.5 w-3.5 text-amber-600" />
+            ) : (
+              <Bell className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden sm:inline">
+              {notifPermission === 'granted' ? '알림 켜짐' : '주간 알림'}
+            </span>
+          </button>
+
+          {!isInstalled && (
+            <button
+              type="button"
+              onClick={onInstallClick}
+              title="웹앱으로 설치하기"
+              className="inline-flex items-center gap-1 rounded-lg bg-stone-900 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-amber-700 cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>앱 설치</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Category Filter Bar */}
@@ -154,7 +194,8 @@ export function Header({
           {/* 6 Main Categories + Youth + Teen */}
           {ORDERED_CATEGORIES.map(cat => {
             const meta = CATEGORY_META[cat];
-            const cnt = categoryCounts?.[cat] ?? 0;
+            const baseCnt = categoryCounts?.[cat] ?? 0;
+            const cnt = cat === 'youth' ? baseCnt + unmappedYouthCount : baseCnt;
             const isActive = categoryFilter === cat;
             return (
               <button

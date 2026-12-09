@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 import { Header } from './components/Header';
 import { StatsPage } from './components/StatsPage';
 import { BiblePage } from './components/BiblePage';
+import {
+  InstallGuideModal,
+  RecentSermonsModal,
+  WeeklyUpdateBanner,
+} from './components/UpdateBannerModal';
 import { useArchiveData } from './hooks/useArchiveData';
+import { usePwaAndUpdates } from './hooks/usePwaAndUpdates';
 import type { ActivePage, CategoryFilter, RouteState } from './types';
 
 function parseHash(): RouteState {
@@ -31,6 +37,7 @@ function writeHash(state: RouteState) {
 export function App() {
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const { bibleIndex, sermonsData, aggregates, loading, error } = useArchiveData(categoryFilter);
+  const pwa = usePwaAndUpdates(sermonsData);
   const [route, setRoute] = useState<RouteState>(() => {
     if (window.location.hash) return parseHash();
     return { page: 'stats', bookId: 1, chapter: null, highlightVerse: null };
@@ -85,8 +92,20 @@ export function App() {
         totalSermons={sermonsData.parsedCount}
         deptCounts={sermonsData.deptCounts}
         categoryCounts={sermonsData.categoryCounts}
+        unmappedYouthCount={sermonsData.unmappedYouth?.length ?? 0}
         updatedAt={sermonsData.updatedAt}
-        channelUrl={sermonsData.channelUrl}
+        isInstalled={pwa.isInstalled}
+        notifPermission={pwa.notifPermission}
+        onInstallClick={pwa.handleInstallClick}
+        onEnableNotifications={pwa.handleEnableNotifications}
+        onOpenRecentModal={pwa.openRecentModal}
+      />
+
+      <WeeklyUpdateBanner
+        visible={pwa.showUpdateBanner}
+        recentCount={pwa.recentWeekSermons.length}
+        onOpenRecent={pwa.openRecentModal}
+        onDismiss={pwa.dismissUpdateBanner}
       />
 
       <div className="flex-1">
@@ -101,6 +120,8 @@ export function App() {
             maxBookSermons={aggregates.maxBookSermons}
             selectedBookId={route.bookId}
             selectedChapter={route.chapter}
+            categoryFilter={categoryFilter}
+            unmappedYouth={sermonsData.unmappedYouth ?? []}
             onSelectBook={bookId =>
               updateRoute({ page: 'stats', bookId, chapter: null, highlightVerse: null })
             }
@@ -143,6 +164,26 @@ export function App() {
           명륜교회 본당 · 청년부 · 중고등부 유튜브 채널의 라이브 및 일반 설교 영상을 기준으로 자동 분류됩니다.
         </p>
       </footer>
+
+      <RecentSermonsModal
+        open={pwa.showRecentModal}
+        sermons={pwa.recentWeekSermons}
+        onClose={() => pwa.setShowRecentModal(false)}
+        onOpenInBible={(bookId, chapter, verse) => {
+          updateRoute({
+            page: 'bible',
+            bookId,
+            chapter,
+            highlightVerse: verse ?? null,
+          });
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+
+      <InstallGuideModal
+        open={pwa.showInstallGuide}
+        onClose={() => pwa.setShowInstallGuide(false)}
+      />
     </div>
   );
 }

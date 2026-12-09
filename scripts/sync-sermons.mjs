@@ -624,6 +624,7 @@ async function main() {
   }
 
   const sermons = [];
+  const unmappedYouth = [];
   let unparsedCount = 0;
 
   for (const entry of prelim) {
@@ -654,6 +655,20 @@ async function main() {
 
     if (refs.length === 0) {
       unparsedCount++;
+      if (v.dept === 'youth') {
+        const fallbackDate = parseDate(rawTitle) || parseDate(desc) || detail?.publishDate || '';
+        unmappedYouth.push({
+          id: v.videoId,
+          date: fallbackDate,
+          title: descTitleLine || rawTitle,
+          rawTitle,
+          preacher: parsePreacher(rawTitle) || parsePreacher(desc) || '명륜교회 청년부',
+          duration: v.duration || '',
+          dept: 'youth',
+          category: 'youth',
+          sourceType: v.sourceType,
+        });
+      }
       continue;
     }
 
@@ -689,6 +704,8 @@ async function main() {
     categoryCounts[s.category] = (categoryCounts[s.category] || 0) + 1;
   }
 
+  unmappedYouth.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
   const payload = {
     updatedAt: new Date().toISOString(),
     channelHandle: '@명륜교회-k3k',
@@ -705,6 +722,7 @@ async function main() {
     deptCounts,
     categoryCounts,
     sermons,
+    unmappedYouth,
   };
 
   fs.mkdirSync(path.dirname(outPath), { recursive: true });

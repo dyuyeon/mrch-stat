@@ -7,6 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const bibleIndexPath = path.join(rootDir, 'public', 'data', 'bible-index.json');
 const outPath = path.join(rootDir, 'public', 'data', 'sermons.json');
+const overridesCsvPath = path.join(rootDir, 'data', 'youth-overrides.csv');
 
 const CHANNELS = [
   {
@@ -473,6 +474,107 @@ function extractCleanTitle(rawTitle, preacher, matchedSpans, descTitle) {
 const SPECIAL_RE = /특별|특강|사경회|부흥|수련회|세미나|임직|장립|안수|취임|은퇴|창립|헌신예배|연합예배|구역장|구역예배/;
 const SEASONAL_RE = /성탄|크리스마스|부활절|부활주일|추수감사|맥추감사|송구영신|신년|고난\s*주간|종려주일|성금요|성령강림|종교개혁/;
 
+function parseCsvLine(line) {
+  const fields = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      fields.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  fields.push(cur);
+  return fields;
+}
+
+function loadYouthOverrides() {
+  const map = new Map();
+  if (!fs.existsSync(overridesCsvPath)) return map;
+  const raw = fs.readFileSync(overridesCsvPath, 'utf8').replace(/^\uFEFF/, '');
+  const lines = raw.split(/\r?\n/).filter(l => l.trim().length > 0);
+  if (lines.length <= 1) return map;
+  const headers = parseCsvLine(lines[0]).map(h => h.trim());
+  const idxId = headers.indexOf('videoId');
+  const idxPassage = headers.indexOf('passage');
+  const idxTitle = headers.indexOf('title');
+  const idxPreacher = headers.indexOf('preacher');
+  const idxDate = headers.indexOf('date');
+  if (idxId === -1 || idxPassage === -1) return map;
+
+  for (let i = 1; i < lines.length; i++) {
+    const cols = parseCsvLine(lines[i]);
+    const id = (cols[idxId] || '').trim();
+    const passage = (cols[idxPassage] || '').trim();
+    if (!id || !passage) continue;
+    map.set(id, {
+      passage,
+      title: idxTitle >= 0 ? (cols[idxTitle] || '').trim() : '',
+      preacher: idxPreacher >= 0 ? (cols[idxPreacher] || '').trim() : '',
+      date: idxDate >= 0 ? (cols[idxDate] || '').trim() : '',
+    });
+  }
+  return map;
+}
+
+function applyYouthOverrides(sermons, unmappedYouth, bookStatsMap) {
+  const overrides = loadYouthOverrides();
+  if (overrides.size === 0) return { sermons, unmappedYouth };
+
+  const existingIds = new Set(sermons.map(s => s.id));
+  const remainingUnmapped = [];
+  let promoted = 0;
+
+  for (const v of unmappedYouth || []) {
+    const ov = overrides.get(v.id);
+    if (!ov) {
+      remainingUnmapped.push(v);
+      continue;
+    }
+    const { refs } = parseScriptureRefs(ov.passage, bookStatsMap);
+    if (refs.length === 0) {
+      remainingUnmapped.push(v);
+      continue;
+    }
+    if (!existingIds.has(v.id)) {
+      sermons.push({
+        id: v.id,
+        date: ov.date || v.date || '',
+        title: ov.title || v.title || v.rawTitle,
+        rawTitle: v.rawTitle,
+        preacher: normalizePreacher(ov.preacher || v.preacher, 'youth'),
+        passage: formatPassageText(refs),
+        duration: v.duration || '',
+        dept: 'youth',
+        category: 'youth',
+        sourceType: v.sourceType || 'live',
+        refs,
+      });
+      existingIds.add(v.id);
+      promoted++;
+    }
+  }
+
+  if (promoted > 0) {
+    console.log(`Applied ${promoted} youth overrides from data/youth-overrides.csv`);
+  }
+  return { sermons, unmappedYouth: remainingUnmapped };
+}
+
 function normalizePreacher(preacher, dept) {
   const p = (preacher || '').trim();
   if (!p || p === '명륜교회') {
@@ -545,17 +647,27 @@ function classifyCategories(sermons) {
 
 async function main() {
   if (process.argv.includes('--reclassify-existing') && fs.existsSync(outPath)) {
+    const bibleIndex = JSON.parse(fs.readFileSync(bibleIndexPath, 'utf8'));
+    const bookStatsMap = new Map(bibleIndex.books.map(b => [b.id, b]));
     const data = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+    const applied = applyYouthOverrides(data.sermons, data.unmappedYouth || [], bookStatsMap);
+    data.sermons = applied.sermons;
+    data.unmappedYouth = applied.unmappedYouth;
+    data.sermons.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     classifyCategories(data.sermons);
     if (Array.isArray(data.unmappedYouth)) {
       for (const v of data.unmappedYouth) {
         v.preacher = normalizePreacher(v.preacher, 'youth');
       }
     }
+    const deptCounts = { main: 0, youth: 0, teen: 0 };
     const categoryCounts = {};
     for (const s of data.sermons) {
+      deptCounts[s.dept] = (deptCounts[s.dept] || 0) + 1;
       categoryCounts[s.category] = (categoryCounts[s.category] || 0) + 1;
     }
+    data.parsedCount = data.sermons.length;
+    data.deptCounts = deptCounts;
     data.categoryCounts = categoryCounts;
     fs.writeFileSync(outPath, JSON.stringify(data));
     console.log('Reclassified existing sermons & normalized preachers:', categoryCounts);
@@ -709,17 +821,21 @@ async function main() {
     });
   }
 
-  sermons.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  classifyCategories(sermons);
+  const applied = applyYouthOverrides(sermons, unmappedYouth, bookStatsMap);
+  const finalSermons = applied.sermons;
+  const finalUnmappedYouth = applied.unmappedYouth;
+
+  finalSermons.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  classifyCategories(finalSermons);
 
   const deptCounts = { main: 0, youth: 0, teen: 0 };
   const categoryCounts = {};
-  for (const s of sermons) {
+  for (const s of finalSermons) {
     deptCounts[s.dept] = (deptCounts[s.dept] || 0) + 1;
     categoryCounts[s.category] = (categoryCounts[s.category] || 0) + 1;
   }
 
-  unmappedYouth.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  finalUnmappedYouth.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
   const payload = {
     updatedAt: new Date().toISOString(),
@@ -732,12 +848,12 @@ async function main() {
       url: c.url,
     })),
     totalVideos: allRaw.length,
-    parsedCount: sermons.length,
-    unparsedCount,
+    parsedCount: finalSermons.length,
+    unparsedCount: Math.max(0, allRaw.length - finalSermons.length),
     deptCounts,
     categoryCounts,
-    sermons,
-    unmappedYouth,
+    sermons: finalSermons,
+    unmappedYouth: finalUnmappedYouth,
   };
 
   fs.mkdirSync(path.dirname(outPath), { recursive: true });

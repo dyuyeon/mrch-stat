@@ -194,8 +194,7 @@ export function Header({
           {/* 6 Main Categories + Youth + Teen */}
           {ORDERED_CATEGORIES.map(cat => {
             const meta = CATEGORY_META[cat];
-            const baseCnt = categoryCounts?.[cat] ?? 0;
-            const cnt = cat === 'youth' ? baseCnt + unmappedYouthCount : baseCnt;
+            const cnt = categoryCounts?.[cat] ?? 0;
             const isActive = categoryFilter === cat;
             return (
               <button

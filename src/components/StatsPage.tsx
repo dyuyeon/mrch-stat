@@ -711,22 +711,24 @@ export function StatsPage({
                   return (
                     <div
                       key={sermon.id}
-                      className="group flex items-center gap-2.5 px-3 py-2.5 transition-colors hover:bg-amber-50/50 sm:px-4"
+                      className="group flex items-start gap-2.5 px-3 py-3 transition-colors hover:bg-amber-50/50 sm:px-4"
                     >
-                      <CategoryIconBox category={cat} size="sm" />
+                      <div className="pt-0.5">
+                        <CategoryIconBox category={cat} size="sm" />
+                      </div>
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <a
-                            href={`https://www.youtube.com/watch?v=${sermon.id}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="truncate text-[13px] font-bold text-stone-900 group-hover:text-amber-800"
-                          >
-                            {sermon.title}
-                          </a>
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500">
+                        <a
+                          href={`https://www.youtube.com/watch?v=${sermon.id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block break-words text-[13.5px] font-bold leading-snug text-stone-900 group-hover:text-amber-800"
+                        >
+                          {sermon.title}
+                        </a>
+
+                        {/* Line 1: 분류 · 본문 */}
+                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px]">
                           <span className="font-semibold text-stone-600">
                             {catMeta.label}
                           </span>
@@ -740,12 +742,15 @@ export function StatsPage({
                                 firstRef.startVerse
                               )
                             }
-                            className="font-semibold text-amber-700 hover:underline cursor-pointer truncate max-w-[160px] sm:max-w-none"
+                            className="text-left font-semibold text-amber-700 hover:underline cursor-pointer break-words"
                             title="성경 하이라이트에서 보기"
                           >
                             {sermon.passage}
                           </button>
-                          <span className="text-stone-300">·</span>
+                        </div>
+
+                        {/* Line 2: 설교자 · 날짜 */}
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-stone-500">
                           <span className="text-stone-600">{sermon.preacher}</span>
                           {sermon.date && (
                             <>
@@ -760,7 +765,7 @@ export function StatsPage({
                         href={`https://www.youtube.com/watch?v=${sermon.id}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-stone-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                        className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-stone-400 transition-colors hover:bg-red-50 hover:text-red-600"
                         aria-label="유튜브에서 보기"
                       >
                         <Play className="h-3.5 w-3.5 fill-current" />
@@ -848,7 +853,7 @@ export function StatsPage({
                             href={`https://www.youtube.com/watch?v=${sermon.id}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="line-clamp-2 text-sm font-bold text-stone-900 group-hover:text-amber-800 leading-snug"
+                            className="block break-words text-sm font-bold text-stone-900 group-hover:text-amber-800 leading-snug"
                           >
                             {sermon.title}
                           </a>
@@ -897,78 +902,6 @@ export function StatsPage({
             </>
           )}
         </section>
-
-        {/* Unmapped Youth Videos Section (shown when Youth filter is active) */}
-        {categoryFilter === 'youth' && unmappedYouth.length > 0 && (
-          <section className="rounded-2xl border border-indigo-200/80 bg-white p-5 shadow-xs">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-stone-900">
-                  청년부 예배 영상 — 본문 미기재 ({unmappedYouth.length}편)
-                </h3>
-                <p className="text-xs text-stone-500">
-                  유튜브 제목·설명란에 성경 본문이 아직 적혀있지 않아 성경별 통계에는 포함되지 않지만, 바로 시청하실 수 있습니다. (설명란에 본문이 추가되면 다음 주 자동 동기화 시 성경별 통계에 반영됩니다.)
-                </p>
-              </div>
-              <a
-                href="https://www.youtube.com/@%EB%AA%85%EB%A5%9C%EA%B5%90%ED%9A%8C%EC%A0%9C1%EC%B2%AD%EB%85%84/streams"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-              >
-                <span>청년부 유튜브 바로가기</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            </div>
-
-            <div className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200/80">
-              {unmappedYouth.slice(0, unmappedVisibleCount).map(v => (
-                <a
-                  key={v.id}
-                  href={`https://www.youtube.com/watch?v=${v.id}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex items-center gap-2.5 px-3 py-2.5 transition-colors hover:bg-indigo-50/50 sm:px-4"
-                >
-                  <CategoryIconBox category="youth" size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-bold text-stone-900 group-hover:text-indigo-800">
-                      {v.title}
-                    </p>
-                    <div className="mt-0.5 flex items-center gap-2 text-[11px] text-stone-500">
-                      <span>{v.preacher}</span>
-                      {v.date && (
-                        <>
-                          <span className="text-stone-300">·</span>
-                          <span className="tabular-nums text-stone-400">{v.date}</span>
-                        </>
-                      )}
-                      {v.duration && (
-                        <>
-                          <span className="text-stone-300">·</span>
-                          <span className="tabular-nums text-stone-400">{v.duration}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <Play className="h-3.5 w-3.5 shrink-0 fill-current text-stone-400 group-hover:text-red-600" />
-                </a>
-              ))}
-            </div>
-
-            {unmappedVisibleCount < unmappedYouth.length && (
-              <div className="mt-4 text-center">
-                <button
-                  type="button"
-                  onClick={() => setUnmappedVisibleCount(c => c + 30)}
-                  className="rounded-xl border border-stone-300 bg-white px-5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
-                >
-                  더 보기 ({Math.min(unmappedVisibleCount, unmappedYouth.length)} / {unmappedYouth.length}편)
-                </button>
-              </div>
-            )}
-          </section>
-        )}
       </div>
 
       <StatDetailModal

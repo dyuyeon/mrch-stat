@@ -610,7 +610,7 @@ export function BiblePage({
                         {sermon.passage}
                       </p>
                     </div>
-                    <p className="mt-0.5 line-clamp-2 text-xs font-bold text-stone-900 group-hover:text-amber-800 leading-snug">
+                    <p className="mt-0.5 break-words text-xs font-bold text-stone-900 group-hover:text-amber-800 leading-snug">
                       {sermon.title}
                     </p>
                     <div className="mt-1 flex items-center gap-2 text-[11px] text-stone-500">

@@ -113,11 +113,11 @@ export function RecentSermonsModal({
                     href={`https://www.youtube.com/watch?v=${sermon.id}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="block truncate text-xs sm:text-sm font-bold text-stone-900 hover:text-amber-800"
+                    className="block break-words text-xs sm:text-sm font-bold leading-snug text-stone-900 hover:text-amber-800"
                   >
                     {sermon.title}
                   </a>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-stone-500">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px]">
                     <span className="font-semibold text-stone-600">
                       {CATEGORY_META[cat].label}
                     </span>
@@ -135,7 +135,8 @@ export function RecentSermonsModal({
                         <span>{sermon.passage}</span>
                       </button>
                     )}
-                    <span className="text-stone-300">·</span>
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-stone-500">
                     <span>{sermon.preacher}</span>
                     {sermon.date && (
                       <>

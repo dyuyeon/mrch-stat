@@ -582,7 +582,7 @@ function normalizePreacher(preacher, dept) {
     if (dept === 'teen') return '김현우 목사';
     return '박세덕 목사';
   }
-  if (p === '명륜교회 청년부' || p === '김가원 목사') return '김광원 목사';
+  if (p === '명륜교회 청년부' || p === '김가원 목사' || p === '도대현 강도사') return '김광원 목사';
   if (p === '명륜교회 중고등부' || p === '김현우 강도사') return '김현우 목사';
   return p;
 }
@@ -652,14 +652,9 @@ async function main() {
     const data = JSON.parse(fs.readFileSync(outPath, 'utf8'));
     const applied = applyYouthOverrides(data.sermons, data.unmappedYouth || [], bookStatsMap);
     data.sermons = applied.sermons;
-    data.unmappedYouth = applied.unmappedYouth;
+    delete data.unmappedYouth;
     data.sermons.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     classifyCategories(data.sermons);
-    if (Array.isArray(data.unmappedYouth)) {
-      for (const v of data.unmappedYouth) {
-        v.preacher = normalizePreacher(v.preacher, 'youth');
-      }
-    }
     const deptCounts = { main: 0, youth: 0, teen: 0 };
     const categoryCounts = {};
     for (const s of data.sermons) {
@@ -823,7 +818,6 @@ async function main() {
 
   const applied = applyYouthOverrides(sermons, unmappedYouth, bookStatsMap);
   const finalSermons = applied.sermons;
-  const finalUnmappedYouth = applied.unmappedYouth;
 
   finalSermons.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   classifyCategories(finalSermons);
@@ -834,8 +828,6 @@ async function main() {
     deptCounts[s.dept] = (deptCounts[s.dept] || 0) + 1;
     categoryCounts[s.category] = (categoryCounts[s.category] || 0) + 1;
   }
-
-  finalUnmappedYouth.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
   const payload = {
     updatedAt: new Date().toISOString(),
@@ -853,7 +845,6 @@ async function main() {
     deptCounts,
     categoryCounts,
     sermons: finalSermons,
-    unmappedYouth: finalUnmappedYouth,
   };
 
   fs.mkdirSync(path.dirname(outPath), { recursive: true });

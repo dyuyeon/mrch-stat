@@ -575,6 +575,14 @@ function applyYouthOverrides(sermons, unmappedYouth, bookStatsMap) {
   return { sermons, unmappedYouth: remainingUnmapped };
 }
 
+const PREACHER_ALIASES = {
+  '명륜교회 청년부': '김광원 목사',
+  '김광호 목사': '김광원 목사',
+  '명륜교회 중고등부': '김현우 목사',
+  '김현우 강도사': '김현우 목사',
+  '조홍창 강도사': '조홍창 목사',
+};
+
 function normalizePreacher(preacher, dept) {
   const p = (preacher || '').trim();
   if (!p || p === '명륜교회') {
@@ -582,21 +590,7 @@ function normalizePreacher(preacher, dept) {
     if (dept === 'teen') return '김현우 목사';
     return '박세덕 목사';
   }
-  if (
-    p === '명륜교회 청년부' ||
-    p === '김가원 목사' ||
-    p === '도대현 강도사' ||
-    p === '김건' ||
-    p === '김건 목사' ||
-    p === '김건호' ||
-    p === '김건호 목사' ||
-    p === '김광호 목사'
-  ) {
-    return '김광원 목사';
-  }
-  if (p === '조홍창 강도사') return '조홍창 목사';
-  if (p === '명륜교회 중고등부' || p === '김현우 강도사') return '김현우 목사';
-  return p;
+  return PREACHER_ALIASES[p] ?? p;
 }
 
 function classifyCategories(sermons) {
